@@ -1,0 +1,2397 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>GeoTahta 3D — Akıllı Tahta Geometri & Birim Küp Simülasyonu</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js (3D Birim Küpler & Açınım Simülasyonu için) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- FontAwesome İkonlar -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        pardus: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                            700: '#0369a1',
+                            900: '#0c4a6e',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Akıllı tahta (Pardus ETAP) dokunmatik uyumluluğu ve kaydırma engelleme */
+        html, body {
+            overscroll-behavior: none;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        canvas {
+            touch-action: none;
+            display: block;
+        }
+        /* Özel kaydırma çubukları */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.5);
+            border-radius: 9999px;
+        }
+        /* Range Slider Stili (Kalın dokunmatik parmak dostu) */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 24px;
+            width: 24px;
+            border-radius: 50%;
+            background: #0284c7;
+            cursor: pointer;
+            margin-top: -8px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+            border: 2px solid #ffffff;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 8px;
+            cursor: pointer;
+            background: #cbd5e1;
+            border-radius: 999px;
+        }
+        .dark input[type=range]::-webkit-slider-runnable-track {
+            background: #334155;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 h-screen w-screen overflow-hidden flex flex-col transition-colors duration-200">
+
+    <!-- ÜST NAVİGASYON BARI (Akıllı Tahta Dostu Büyük Sekmeler) -->
+    <header class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 py-2 flex flex-wrap items-center justify-between gap-2 shadow-sm z-30 shrink-0">
+        <!-- Logo & Başlık -->
+        <div class="flex items-center gap-2.5">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-white shadow-md">
+                <i class="fa-solid fa-cubes text-xl"></i>
+            </div>
+            <div class="hidden sm:block">
+                <h1 class="font-extrabold text-base md:text-lg leading-tight tracking-tight text-slate-900 dark:text-white">GeoTahta <span class="text-sky-600 dark:text-sky-400">3D</span></h1>
+                <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Pardus ETAP & Windows Geometri Atölyesi</p>
+            </div>
+        </div>
+
+        <!-- 3 Ana Modül Sekmesi -->
+        <nav class="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200 dark:border-slate-700 gap-1">
+            <button onclick="switchTab('board')" id="tab-board" class="tab-btn active flex items-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all bg-sky-600 text-white shadow-sm">
+                <i class="fa-solid fa-pen-ruler text-base"></i>
+                <span>2D/3D Çizim Tahtası</span>
+            </button>
+            <button onclick="switchTab('cubes')" id="tab-cubes" class="tab-btn flex items-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/70">
+                <i class="fa-solid fa-cube text-base"></i>
+                <span>7. Sınıf Birim Küpler</span>
+            </button>
+            <button onclick="switchTab('nets')" id="tab-nets" class="tab-btn flex items-center gap-2 px-3 sm:px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/70">
+                <i class="fa-solid fa-box-open text-base"></i>
+                <span>Açınımlar, Alan & Hacim</span>
+            </button>
+        </nav>
+
+        <!-- Sağ Kontrol Butonları (Tema & Tam Ekran) -->
+        <div class="flex items-center gap-2">
+            <button onclick="toggleDarkMode()" title="Karanlık / Aydınlık Tema" class="w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-amber-400 transition">
+                <i id="theme-icon" class="fa-solid fa-moon text-lg"></i>
+            </button>
+            <button onclick="toggleFullScreen()" title="Tam Ekran (Akıllı Tahta Modu)" class="w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200 transition">
+                <i id="fullscreen-icon" class="fa-solid fa-expand text-lg"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- BİLDİRİM TOAST MESAJI -->
+    <div id="toast-box" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-300">
+        <div class="bg-slate-900 dark:bg-slate-800 text-white px-5 py-3 rounded-2xl shadow-xl border border-slate-700 flex items-center gap-3 text-sm font-semibold">
+            <i class="fa-solid fa-circle-info text-sky-400 text-lg"></i>
+            <span id="toast-text">Bildirim mesajı</span>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODÜL 1: 2D / 3D GEOMETRİK ÇİZİM TAHTASI                             -->
+    <!-- ===================================================================== -->
+    <main id="module-board" class="module-view flex-1 flex flex-col md:flex-row overflow-hidden relative">
+        
+        <!-- Sol / Üst Araç Çubuğu -->
+        <aside class="bg-white dark:bg-slate-900 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 p-2.5 flex md:flex-col gap-2.5 overflow-x-auto md:overflow-y-auto shrink-0 z-20 md:w-72">
+            
+            <!-- Temel Çizim Araçları -->
+            <div class="flex md:grid md:grid-cols-3 gap-1.5 shrink-0">
+                <button onclick="setBoardTool('pen')" data-tool="pen" class="board-tool-btn active flex flex-col items-center justify-center p-2.5 rounded-xl border-2 border-sky-600 bg-sky-50 dark:bg-sky-900/30 text-sky-700 dark:text-sky-300 font-semibold text-xs gap-1 min-w-[64px]">
+                    <i class="fa-solid fa-pen text-lg"></i>
+                    <span>Kalem</span>
+                </button>
+                <button onclick="setBoardTool('highlighter')" data-tool="highlighter" class="board-tool-btn flex flex-col items-center justify-center p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold text-xs gap-1 min-w-[64px]">
+                    <i class="fa-solid fa-highlighter text-lg text-amber-500"></i>
+                    <span>Fosforlu</span>
+                </button>
+                <button onclick="setBoardTool('eraser')" data-tool="eraser" class="board-tool-btn flex flex-col items-center justify-center p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold text-xs gap-1 min-w-[64px]">
+                    <i class="fa-solid fa-eraser text-lg text-rose-500"></i>
+                    <span>Silgi</span>
+                </button>
+                <button onclick="setBoardTool('line')" data-tool="line" class="board-tool-btn flex flex-col items-center justify-center p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold text-xs gap-1 min-w-[64px]">
+                    <i class="fa-solid fa-slash text-lg"></i>
+                    <span>Doğru</span>
+                </button>
+                <button onclick="setBoardTool('select')" data-tool="select" class="board-tool-btn flex flex-col items-center justify-center p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold text-xs gap-1 min-w-[64px]">
+                    <i class="fa-solid fa-up-down-left-right text-lg text-emerald-500"></i>
+                    <span>Taşı/Boyut</span>
+                </button>
+                <button onclick="undoBoard()" class="flex flex-col items-center justify-center p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold text-xs gap-1 min-w-[64px]">
+                    <i class="fa-solid fa-rotate-left text-lg"></i>
+                    <span>Geri Al</span>
+                </button>
+            </div>
+
+            <hr class="hidden md:block border-slate-200 dark:border-slate-800">
+
+            <!-- 2D Geometrik Şekiller -->
+            <div class="shrink-0">
+                <p class="hidden md:block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">2D Geometrik Şekiller</p>
+                <div class="flex md:grid md:grid-cols-3 gap-1.5">
+                    <button onclick="setBoardTool('rect')" data-tool="rect" class="board-tool-btn flex flex-col items-center justify-center p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium gap-1 min-w-[60px]">
+                        <i class="fa-regular fa-square text-base"></i>
+                        <span>Kare/Dikd.</span>
+                    </button>
+                    <button onclick="setBoardTool('triangle')" data-tool="triangle" class="board-tool-btn flex flex-col items-center justify-center p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium gap-1 min-w-[60px]">
+                        <svg class="w-4 h-4 stroke-current fill-none stroke-2" viewBox="0 0 24 24"><polygon points="12 3 22 20 2 20"/></svg>
+                        <span>Üçgen</span>
+                    </button>
+                    <button onclick="setBoardTool('circle')" data-tool="circle" class="board-tool-btn flex flex-col items-center justify-center p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium gap-1 min-w-[60px]">
+                        <i class="fa-regular fa-circle text-base"></i>
+                        <span>Çember</span>
+                    </button>
+                    <button onclick="setBoardTool('pentagon')" data-tool="pentagon" class="board-tool-btn flex flex-col items-center justify-center p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium gap-1 min-w-[60px]">
+                        <svg class="w-4 h-4 stroke-current fill-none stroke-2" viewBox="0 0 24 24"><polygon points="12 2 22 9 18 21 6 21 2 9"/></svg>
+                        <span>Beşgen</span>
+                    </button>
+                    <button onclick="setBoardTool('hexagon')" data-tool="hexagon" class="board-tool-btn flex flex-col items-center justify-center p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium gap-1 min-w-[60px]">
+                        <svg class="w-4 h-4 stroke-current fill-none stroke-2" viewBox="0 0 24 24"><polygon points="12 2 21 7 21 17 12 22 3 17 3 7"/></svg>
+                        <span>Altıgen</span>
+                    </button>
+                    <button onclick="setBoardTool('right_triangle')" data-tool="right_triangle" class="board-tool-btn flex flex-col items-center justify-center p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium gap-1 min-w-[60px]">
+                        <svg class="w-4 h-4 stroke-current fill-none stroke-2" viewBox="0 0 24 24"><polygon points="4 3 4 21 21 21"/></svg>
+                        <span>Dik Üçgen</span>
+                    </button>
+                </div>
+            </div>
+
+            <hr class="hidden md:block border-slate-200 dark:border-slate-800">
+
+            <!-- 3D Geometrik Cisimler (İzometrik / Kesikli Arka Ayrıtlı) -->
+            <div class="shrink-0">
+                <div class="hidden md:flex items-center justify-between mb-1.5">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">3D Geometrik Cisimler</p>
+                    <label class="flex items-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">
+                        <input type="checkbox" id="shape-fill-toggle" class="rounded text-sky-600" onchange="toggleShapeFill(this.checked)">
+                        <span>İçi Dolgu</span>
+                    </label>
+                </div>
+                <div class="flex md:grid md:grid-cols-3 gap-1.5">
+                    <button onclick="setBoardTool('cube3d')" data-tool="cube3d" class="board-tool-btn flex flex-col items-center justify-center p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium gap-1 min-w-[62px]">
+                        <i class="fa-solid fa-cube text-base text-indigo-500"></i>
+                        <span>Küp</span>
+                    </button>
+                    <button onclick="setBoardTool('prism3d')" data-tool="prism3d" class="board-tool-btn flex flex-col items-center justify-center p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium gap-1 min-w-[62px]">
+                        <svg class="w-4 h-4 stroke-indigo-500 fill-none stroke-2" viewBox="0 0 24 24"><rect x="3" y="7" width="13" height="13"/><polyline points="3 7 8 3 21 3 21 16 16 20"/><line x1="16" y1="7" x2="21" y2="3"/></svg>
+                        <span>Dikd. Prizma</span>
+                    </button>
+                    <button onclick="setBoardTool('tri_prism3d')" data-tool="tri_prism3d" class="board-tool-btn flex flex-col items-center justify-center p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium gap-1 min-w-[62px]">
+                        <svg class="w-4 h-4 stroke-indigo-500 fill-none stroke-2" viewBox="0 0 24 24"><polygon points="3 19 9 7 15 19"/><polyline points="9 7 16 4 22 16 15 19"/></svg>
+                        <span>Üçgen Priz.</span>
+                    </button>
+                    <button onclick="setBoardTool('cylinder3d')" data-tool="cylinder3d" class="board-tool-btn flex flex-col items-center justify-center p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium gap-1 min-w-[62px]">
+                        <svg class="w-4 h-4 stroke-indigo-500 fill-none stroke-2" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="7" ry="3"/><path d="M5 5v14c0 1.66 3.13 3 7 3s7-1.34 7-3V5"/></svg>
+                        <span>Silindir</span>
+                    </button>
+                    <button onclick="setBoardTool('cone3d')" data-tool="cone3d" class="board-tool-btn flex flex-col items-center justify-center p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium gap-1 min-w-[62px]">
+                        <svg class="w-4 h-4 stroke-indigo-500 fill-none stroke-2" viewBox="0 0 24 24"><path d="M12 3L5 19c0 1.66 3.13 3 7 3s7-1.34 7-3L12 3z"/></svg>
+                        <span>Koni</span>
+                    </button>
+                    <button onclick="setBoardTool('pyramid3d')" data-tool="pyramid3d" class="board-tool-btn flex flex-col items-center justify-center p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium gap-1 min-w-[62px]">
+                        <svg class="w-4 h-4 stroke-indigo-500 fill-none stroke-2" viewBox="0 0 24 24"><polygon points="12 3 3 18 14 21 21 16"/><line x1="12" y1="3" x2="14" y2="21"/></svg>
+                        <span>Kare Piramit</span>
+                    </button>
+                    <button onclick="setBoardTool('sphere3d')" data-tool="sphere3d" class="board-tool-btn flex flex-col items-center justify-center p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium gap-1 min-w-[62px]">
+                        <svg class="w-4 h-4 stroke-indigo-500 fill-none stroke-2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="9" ry="3"/></svg>
+                        <span>Küre</span>
+                    </button>
+                </div>
+            </div>
+
+            <hr class="hidden md:block border-slate-200 dark:border-slate-800">
+
+            <!-- Renk Paleti & Kalem Kalınlığı -->
+            <div class="flex md:flex-col gap-3 shrink-0 items-center md:items-stretch">
+                <div>
+                    <p class="hidden md:block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Kalem Rengi</p>
+                    <div class="flex flex-wrap gap-1.5 items-center" id="color-palette">
+                        <button onclick="setBoardColor('#0f172a', this)" class="color-swatch w-7 h-7 rounded-full bg-slate-900 border-2 border-sky-500 scale-110 transition shadow-sm" title="Siyah"></button>
+                        <button onclick="setBoardColor('#ffffff', this)" class="color-swatch w-7 h-7 rounded-full bg-white border border-slate-300 transition shadow-sm" title="Beyaz"></button>
+                        <button onclick="setBoardColor('#ef4444', this)" class="color-swatch w-7 h-7 rounded-full bg-red-500 border border-transparent transition shadow-sm" title="Kırmızı"></button>
+                        <button onclick="setBoardColor('#2563eb', this)" class="color-swatch w-7 h-7 rounded-full bg-blue-600 border border-transparent transition shadow-sm" title="Mavi"></button>
+                        <button onclick="setBoardColor('#16a34a', this)" class="color-swatch w-7 h-7 rounded-full bg-green-600 border border-transparent transition shadow-sm" title="Yeşil"></button>
+                        <button onclick="setBoardColor('#f59e0b', this)" class="color-swatch w-7 h-7 rounded-full bg-amber-500 border border-transparent transition shadow-sm" title="Turuncu"></button>
+                        <button onclick="setBoardColor('#9333ea', this)" class="color-swatch w-7 h-7 rounded-full bg-purple-600 border border-transparent transition shadow-sm" title="Mor"></button>
+                        <input type="color" id="custom-color-picker" value="#0284c7" onchange="setBoardColor(this.value, null)" class="w-7 h-7 rounded-lg cursor-pointer border-0 p-0 bg-transparent" title="Özel Renk Seç">
+                    </div>
+                </div>
+
+                <!-- Kalem Kalınlığı -->
+                <div class="min-w-[130px]">
+                    <div class="flex justify-between items-center mb-1">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Kalınlık</span>
+                        <span id="stroke-width-label" class="text-xs font-bold text-sky-600 dark:text-sky-400">4 px</span>
+                    </div>
+                    <input type="range" id="stroke-width-slider" min="1" max="24" value="4" oninput="setBoardWidth(this.value)" class="w-full">
+                </div>
+            </div>
+
+            <hr class="hidden md:block border-slate-200 dark:border-slate-800">
+
+            <!-- Tahta Zemini & Temizle -->
+            <div class="flex md:flex-col gap-2 shrink-0 mt-auto">
+                <div>
+                    <p class="hidden md:block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Tahta Zemini</p>
+                    <div class="grid grid-cols-3 gap-1">
+                        <button onclick="setBoardGrid('none')" id="grid-none" class="grid-btn active py-1.5 px-2 rounded-lg text-xs font-semibold bg-sky-600 text-white">Düz</button>
+                        <button onclick="setBoardGrid('square')" id="grid-square" class="grid-btn py-1.5 px-2 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">Kareli</button>
+                        <button onclick="setBoardGrid('iso')" id="grid-iso" class="grid-btn py-1.5 px-2 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">İzometrik</button>
+                    </div>
+                </div>
+
+                <div class="flex gap-1.5">
+                    <button onclick="saveBoardImage()" class="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition">
+                        <i class="fa-solid fa-download"></i>
+                        <span>Kaydet</span>
+                    </button>
+                    <button onclick="clearBoard()" class="flex-1 py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition">
+                        <i class="fa-solid fa-trash-can"></i>
+                        <span>Temizle</span>
+                    </button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Çizim Tuvali Alanı -->
+        <div id="board-container" class="flex-1 relative bg-white dark:bg-slate-950 overflow-hidden cursor-crosshair">
+            <canvas id="drawing-canvas"></canvas>
+            <!-- Aktif Araç Bilgi Rozeti -->
+            <div class="absolute top-3 left-3 bg-white/90 dark:bg-slate-900/90 backdrop-blur px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 shadow-sm pointer-events-none flex items-center gap-2">
+                <span id="active-tool-indicator" class="w-2.5 h-2.5 rounded-full bg-sky-500"></span>
+                <span id="active-tool-name">Serbest Kalem</span>
+            </div>
+        </div>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- MODÜL 2: 7. SINIF BİRİM KÜPLERLE OLUŞTURULAN YAPILAR VE GÖRÜNÜMLERİ    -->
+    <!-- ===================================================================== -->
+    <main id="module-cubes" class="module-view hidden flex-1 flex flex-col lg:flex-row overflow-hidden">
+        
+        <!-- Sol 3D Etkileşimli Küp Sahnesi -->
+        <div class="flex-1 flex flex-col relative bg-gradient-to-b from-slate-100 to-slate-200 dark:from-slate-900 dark:to-slate-950 overflow-hidden min-h-[50vh]">
+            
+            <!-- Üst Etkileşim Modu & Hazır Yapılar Barı -->
+            <div class="p-2.5 flex flex-wrap items-center justify-between gap-2 bg-white/85 dark:bg-slate-900/85 backdrop-blur border-b border-slate-200 dark:border-slate-800 z-10">
+                <!-- Ekle / Sil / Döndür Modu -->
+                <div class="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+                    <button onclick="setCubeMode('add')" id="cube-mode-add" class="cube-mode-btn px-3 py-2 rounded-lg font-bold text-xs flex items-center gap-1.5 bg-emerald-600 text-white shadow-sm">
+                        <i class="fa-solid fa-plus"></i>
+                        <span>Küp Ekle</span>
+                    </button>
+                    <button onclick="setCubeMode('remove')" id="cube-mode-remove" class="cube-mode-btn px-3 py-2 rounded-lg font-bold text-xs flex items-center gap-1.5 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700">
+                        <i class="fa-solid fa-minus"></i>
+                        <span>Küp Sil</span>
+                    </button>
+                    <button onclick="setCubeMode('orbit')" id="cube-mode-orbit" class="cube-mode-btn px-3 py-2 rounded-lg font-bold text-xs flex items-center gap-1.5 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700">
+                        <i class="fa-solid fa-arrows-rotate"></i>
+                        <span>Döndür</span>
+                    </button>
+                </div>
+
+                <!-- Toplam Küp Sayacı -->
+                <div class="px-3.5 py-1.5 rounded-xl bg-sky-100 dark:bg-sky-900/40 border border-sky-200 dark:border-sky-800 text-sky-800 dark:text-sky-300 font-extrabold text-xs sm:text-sm flex items-center gap-2">
+                    <i class="fa-solid fa-cubes"></i>
+                    <span>Birim Küp Sayısı: <span id="cube-count-badge" class="text-base">5</span></span>
+                </div>
+
+                <!-- Hazır Örnekler & Temizle -->
+                <div class="flex items-center gap-1.5">
+                    <select id="cube-preset-select" onchange="loadCubePreset(this.value)" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                        <option value="l_shape">Örnek 1: L Merdiven Yapısı</option>
+                        <option value="tower">Örnek 2: Kule ve Kanatlar</option>
+                        <option value="bridge">Örnek 3: Köprü Kemeri</option>
+                        <option value="stairs">Örnek 4: Çift Basamak</option>
+                        <option value="single">Tek Birim Küp (Başlangıç)</option>
+                    </select>
+                    <button onclick="clearAllCubes()" class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm">
+                        <i class="fa-solid fa-trash"></i>
+                        <span class="hidden sm:inline">Sıfırla</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 3D Three.js Sahne Alanı -->
+            <div id="cube-3d-container" class="flex-1 relative w-full h-full">
+                <!-- Yön Göstergesi Pusula / Bilgi -->
+                <div class="absolute top-3 left-3 pointer-events-none bg-white/85 dark:bg-slate-900/85 backdrop-blur px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 text-xs space-y-1 shadow-sm">
+                    <div class="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                        <span class="w-3 h-3 rounded-sm bg-rose-500 inline-block"></span> Kırmızı Ok: <b>ÖN (Önden Bakış)</b>
+                    </div>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400">Yüzeye dokunarak küp ekleyin, sürükleyerek 360° döndürün.</p>
+                </div>
+            </div>
+
+            <!-- Alt Kamera Bakış Açısı Hızlı Geçiş Butonları -->
+            <div class="p-2.5 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-center gap-1.5 z-10">
+                <span class="text-xs font-bold text-slate-500 dark:text-slate-400 mr-1"><i class="fa-solid fa-video"></i> Kamera Açısı:</span>
+                <button onclick="snapCubeCamera('iso')" class="cam-btn px-3 py-2 rounded-xl bg-indigo-600 text-white font-bold text-xs shadow-sm hover:bg-indigo-700 transition">İzometrik (3D)</button>
+                <button onclick="snapCubeCamera('front')" class="cam-btn px-3 py-2 rounded-xl bg-rose-600 text-white font-bold text-xs shadow-sm hover:bg-rose-700 transition">Önden</button>
+                <button onclick="snapCubeCamera('back')" class="cam-btn px-3 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-sky-600 hover:text-white font-bold text-xs transition">Arkadan</button>
+                <button onclick="snapCubeCamera('right')" class="cam-btn px-3 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-sky-600 hover:text-white font-bold text-xs transition">Sağdan</button>
+                <button onclick="snapCubeCamera('left')" class="cam-btn px-3 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-sky-600 hover:text-white font-bold text-xs transition">Soldan</button>
+                <button onclick="snapCubeCamera('top')" class="cam-btn px-3 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-sky-600 hover:text-white font-bold text-xs transition">Üstten</button>
+            </div>
+        </div>
+
+        <!-- Sağ 2D Ortografik Görünümler Paneli (Ön, Arka, Sağ, Sol, Üst) -->
+        <aside class="w-full lg:w-[430px] bg-white dark:bg-slate-900 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-slate-800 p-3 flex flex-col gap-3 overflow-y-auto shrink-0">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h2 class="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white">Farklı Yönlerden Görünümler</h2>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Anlık 2 boyutlu dik izdüşüm haritası</p>
+                </div>
+                <!-- Kendini Dene (Görünümleri Gizle/Göster) Modu -->
+                <button onclick="toggleQuizMask()" id="quiz-mask-btn" class="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition">
+                    <i class="fa-solid fa-eye-slash"></i>
+                    <span>Kendini Dene</span>
+                </button>
+            </div>
+
+            <!-- 5 Yön Görünüm Izgaraları -->
+            <div id="projections-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2.5 relative">
+                <!-- Önden Görünüm -->
+                <div class="bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-2xl border-2 border-rose-500/50 flex flex-col items-center">
+                    <span class="text-xs font-extrabold text-rose-600 dark:text-rose-400 mb-1.5 flex items-center gap-1">
+                        <i class="fa-solid fa-arrow-up"></i> ÖNDEN GÖRÜNÜM
+                    </span>
+                    <div id="proj-front" class="grid grid-cols-6 gap-0.5 bg-slate-300 dark:bg-slate-700 p-1 rounded-lg"></div>
+                </div>
+
+                <!-- Arkadan Görünüm -->
+                <div class="bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 flex flex-col items-center">
+                    <span class="text-xs font-extrabold text-slate-700 dark:text-slate-300 mb-1.5">ARKADAN GÖRÜNÜM</span>
+                    <div id="proj-back" class="grid grid-cols-6 gap-0.5 bg-slate-300 dark:bg-slate-700 p-1 rounded-lg"></div>
+                </div>
+
+                <!-- Sağdan Görünüm -->
+                <div class="bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 flex flex-col items-center">
+                    <span class="text-xs font-extrabold text-emerald-600 dark:text-emerald-400 mb-1.5">SAĞDAN GÖRÜNÜM</span>
+                    <div id="proj-right" class="grid grid-cols-6 gap-0.5 bg-slate-300 dark:bg-slate-700 p-1 rounded-lg"></div>
+                </div>
+
+                <!-- Soldan Görünüm -->
+                <div class="bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 flex flex-col items-center">
+                    <span class="text-xs font-extrabold text-amber-600 dark:text-amber-400 mb-1.5">SOLDAN GÖRÜNÜM</span>
+                    <div id="proj-left" class="grid grid-cols-6 gap-0.5 bg-slate-300 dark:bg-slate-700 p-1 rounded-lg"></div>
+                </div>
+
+                <!-- Üstten Görünüm -->
+                <div class="col-span-2 sm:col-span-1 lg:col-span-2 bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-2xl border border-sky-500/40 flex flex-col items-center">
+                    <span class="text-xs font-extrabold text-sky-600 dark:text-sky-400 mb-1.5">ÜSTTEN GÖRÜNÜM (Kuş Bakışı)</span>
+                    <div id="proj-top" class="grid grid-cols-6 gap-0.5 bg-slate-300 dark:bg-slate-700 p-1 rounded-lg"></div>
+                </div>
+
+                <!-- Kendini Dene Perdesi -->
+                <div id="quiz-overlay" class="hidden absolute inset-0 bg-slate-900/95 backdrop-blur-md rounded-2xl flex flex-col items-center justify-center p-6 text-center z-20">
+                    <div class="w-14 h-14 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-2xl mb-3">
+                        <i class="fa-solid fa-brain"></i>
+                    </div>
+                    <h3 class="text-white font-extrabold text-base mb-1">Görünümler Gizlendi!</h3>
+                    <p class="text-slate-300 text-xs mb-4 leading-relaxed">Soldaki 3D yapıyı inceleyerek önden, sağdan, soldan ve üstten görünümlerini defterinize veya tahtaya çizin.</p>
+                    <button onclick="toggleQuizMask()" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs shadow-lg transition">
+                        <i class="fa-solid fa-eye mr-1"></i> Cevapları Göster
+                    </button>
+                </div>
+            </div>
+
+            <!-- Pedagojik İpucu Kutusu -->
+            <div class="bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-900 rounded-2xl p-3 text-xs text-sky-900 dark:text-sky-200">
+                <p class="font-bold mb-1"><i class="fa-solid fa-lightbulb text-amber-500 mr-1"></i> 7. Sınıf Kazanım Notu:</p>
+                <p class="leading-relaxed opacity-90">Bir yapının <b>önden ve arkadan</b> görünümleri ile <b>sağdan ve soldan</b> görünümleri birbirinin <b>yatay simetriğidir</b>. Koyu renkli kareler öndeki küpleri, açık tonlar arkadaki küpleri temsil eder.</p>
+            </div>
+        </aside>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- MODÜL 3: 3D CİSİMLERİN AÇINIMLARI, ALAN VE HACİM HESAPLAYICISI        -->
+    <!-- ===================================================================== -->
+    <main id="module-nets" class="module-view hidden flex-1 flex flex-col lg:flex-row overflow-hidden">
+        
+        <!-- Sol/Orta 3D Açınım Animasyon Sahnesi -->
+        <div class="flex-1 flex flex-col relative bg-gradient-to-b from-slate-100 to-slate-200 dark:from-slate-900 dark:to-slate-950 overflow-hidden min-h-[48vh]">
+            
+            <!-- Cisim Seçici Üst Bar -->
+            <div class="p-2.5 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto z-10">
+                <button onclick="selectNetSolid('cube')" data-solid="cube" class="solid-btn active px-3.5 py-2 rounded-xl bg-sky-600 text-white font-bold text-xs whitespace-nowrap shadow-sm">Küp</button>
+                <button onclick="selectNetSolid('rect_prism')" data-solid="rect_prism" class="solid-btn px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs whitespace-nowrap hover:bg-slate-200 dark:hover:bg-slate-700">Dikdörtgenler Prizması</button>
+                <button onclick="selectNetSolid('tri_prism')" data-solid="tri_prism" class="solid-btn px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs whitespace-nowrap hover:bg-slate-200 dark:hover:bg-slate-700">Üçgen Dik Prizma</button>
+                <button onclick="selectNetSolid('pyramid')" data-solid="pyramid" class="solid-btn px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs whitespace-nowrap hover:bg-slate-200 dark:hover:bg-slate-700">Kare Piramit</button>
+                <button onclick="selectNetSolid('cylinder')" data-solid="cylinder" class="solid-btn px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs whitespace-nowrap hover:bg-slate-200 dark:hover:bg-slate-700">Dik Dairesel Silindir</button>
+                <button onclick="selectNetSolid('cone')" data-solid="cone" class="solid-btn px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs whitespace-nowrap hover:bg-slate-200 dark:hover:bg-slate-700">Dik Dairesel Koni</button>
+            </div>
+
+            <!-- 3D Açınım Sahnesi -->
+            <div id="net-3d-container" class="flex-1 relative w-full h-full">
+                <div class="absolute top-3 left-3 pointer-events-none bg-white/85 dark:bg-slate-900/85 backdrop-blur px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 shadow-sm">
+                    <i class="fa-solid fa-hand-pointer text-sky-500 mr-1"></i> Sürükleyerek cismi çevirin, alttaki sürgü ile açınımını inceleyin.
+                </div>
+            </div>
+
+            <!-- Alt Açınım (Unfold) Kontrol Sürgüsü -->
+            <div class="p-3.5 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center gap-3 z-10">
+                <div class="flex items-center gap-2 shrink-0">
+                    <button onclick="animateUnfold(0)" class="px-3 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 font-bold text-xs">Kapalı (3D)</button>
+                    <button onclick="animateUnfold(100)" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm">Tam Aç (2D)</button>
+                </div>
+                <div class="flex-1 w-full flex items-center gap-3">
+                    <span class="text-xs font-extrabold text-slate-700 dark:text-slate-300 whitespace-nowrap">Açınım Oranı:</span>
+                    <input type="range" id="unfold-slider" min="0" max="100" value="0" oninput="setUnfoldProgress(this.value)" class="flex-1">
+                    <span id="unfold-percent" class="text-sm font-extrabold text-indigo-600 dark:text-indigo-400 w-11 text-right">%0</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sağ Boyut Ayarları, Yüzey Alanı & Hacim Hesaplama Paneli -->
+        <aside class="w-full lg:w-[420px] bg-white dark:bg-slate-900 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-slate-800 p-4 flex flex-col gap-4 overflow-y-auto shrink-0">
+            
+            <div>
+                <h2 id="net-solid-title" class="font-extrabold text-lg text-slate-900 dark:text-white">Küp</h2>
+                <p id="net-solid-desc" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">6 eş karesel bölgeden oluşan düzgün altı yüzlü prizma.</p>
+            </div>
+
+            <!-- Dinamik Boyut Sürgüleri (a, b, c, r, h) -->
+            <div id="dimension-sliders" class="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3">
+                <!-- JS ile doldurulacak -->
+            </div>
+
+            <!-- Yüzey Alanı & Hacim Sonuç Kartları -->
+            <div class="grid grid-cols-2 gap-2.5">
+                <div class="bg-gradient-to-br from-sky-500 to-blue-600 text-white p-3.5 rounded-2xl shadow-md">
+                    <div class="text-[11px] font-bold uppercase tracking-wider opacity-85 flex items-center gap-1">
+                        <i class="fa-solid fa-layer-group"></i> Yüzey Alanı
+                    </div>
+                    <div id="calc-area-val" class="text-xl sm:text-2xl font-extrabold mt-1">96 br²</div>
+                    <div id="calc-area-sub" class="text-[11px] opacity-90 mt-1">Taban + Yanal Alan</div>
+                </div>
+
+                <div class="bg-gradient-to-br from-emerald-500 to-teal-600 text-white p-3.5 rounded-2xl shadow-md">
+                    <div class="text-[11px] font-bold uppercase tracking-wider opacity-85 flex items-center gap-1">
+                        <i class="fa-solid fa-cube"></i> Hacim (V)
+                    </div>
+                    <div id="calc-vol-val" class="text-xl sm:text-2xl font-extrabold mt-1">64 br³</div>
+                    <div id="calc-vol-sub" class="text-[11px] opacity-90 mt-1">Taban Alanı × Yükseklik</div>
+                </div>
+            </div>
+
+            <!-- Adım Adım Matematiksel Formüller & Çözüm -->
+            <div class="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2.5 text-xs">
+                <h3 class="font-extrabold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                    <i class="fa-solid fa-square-root-variable text-indigo-500"></i> Adım Adım Formül ve Çözüm
+                </h3>
+                <div id="formula-breakdown" class="space-y-2 text-slate-700 dark:text-slate-300 leading-relaxed">
+                    <!-- JS ile doldurulacak -->
+                </div>
+            </div>
+
+            <!-- Eleman Bilgileri (Köşe, Ayrıt, Yüz Sayısı) -->
+            <div class="grid grid-cols-3 gap-2 text-center">
+                <div class="bg-slate-100 dark:bg-slate-800 p-2.5 rounded-xl">
+                    <div id="stat-faces" class="font-extrabold text-base text-slate-900 dark:text-white">6</div>
+                    <div class="text-[11px] font-semibold text-slate-500">Yüz Sayısı</div>
+                </div>
+                <div class="bg-slate-100 dark:bg-slate-800 p-2.5 rounded-xl">
+                    <div id="stat-edges" class="font-extrabold text-base text-slate-900 dark:text-white">12</div>
+                    <div class="text-[11px] font-semibold text-slate-500">Ayrıt Sayısı</div>
+                </div>
+                <div class="bg-slate-100 dark:bg-slate-800 p-2.5 rounded-xl">
+                    <div id="stat-vertices" class="font-extrabold text-base text-slate-900 dark:text-white">8</div>
+                    <div class="text-[11px] font-semibold text-slate-500">Köşe Sayısı</div>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- JAVASCRIPT UYGULAMA MANTIĞI                                           -->
+    <!-- ===================================================================== -->
+    <script>
+        /* -------------------------------------------------------------------
+           GENEL ARAYÜZ, SEKME YÖNETİMİ VE TEMA AYARLARI
+        ------------------------------------------------------------------- */
+        let activeTab = 'board';
+        let isDarkMode = false;
+
+        function showToast(msg) {
+            const box = document.getElementById('toast-box');
+            document.getElementById('toast-text').textContent = msg;
+            box.classList.remove('opacity-0');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                box.classList.add('opacity-0');
+            }, 2600);
+        }
+
+        function switchTab(tabId) {
+            activeTab = tabId;
+            // Sekme buton stillerini güncelle
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('bg-sky-600', 'text-white', 'shadow-sm');
+                btn.classList.add('text-slate-600', 'dark:text-slate-300');
+            });
+            const activeBtn = document.getElementById('tab-' + tabId);
+            activeBtn.classList.add('bg-sky-600', 'text-white', 'shadow-sm');
+            activeBtn.classList.remove('text-slate-600', 'dark:text-slate-300');
+
+            // Modül görünümlerini değiştir
+            document.querySelectorAll('.module-view').forEach(view => view.classList.add('hidden'));
+            document.getElementById('module-' + tabId).classList.remove('hidden');
+
+            // İlgili modülün boyutlarını yeniden hesapla
+            if (tabId === 'board') {
+                resizeBoardCanvas();
+            } else if (tabId === 'cubes') {
+                if (!cubeSimInitialized) initCubeSimulation();
+                resizeCubeRenderer();
+            } else if (tabId === 'nets') {
+                if (!netSimInitialized) initNetSimulation();
+                resizeNetRenderer();
+            }
+        }
+
+        function toggleDarkMode() {
+            isDarkMode = !isDarkMode;
+            document.documentElement.classList.toggle('dark', isDarkMode);
+            const icon = document.getElementById('theme-icon');
+            icon.className = isDarkMode ? 'fa-solid fa-sun text-lg' : 'fa-solid fa-moon text-lg';
+
+            // Varsayılan siyah kalemi beyaz yap (kullanıcı siyah seçiliyse)
+            if (isDarkMode && boardState.color === '#0f172a') {
+                boardState.color = '#ffffff';
+            } else if (!isDarkMode && boardState.color === '#ffffff') {
+                boardState.color = '#0f172a';
+            }
+            redrawBoard();
+            updateThreeBackgrounds();
+        }
+
+        function toggleFullScreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(() => {
+                    showToast('Tarayıcı tam ekran izni kısıtlı.');
+                });
+                document.getElementById('fullscreen-icon').className = 'fa-solid fa-compress text-lg';
+            } else {
+                if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                    document.getElementById('fullscreen-icon').className = 'fa-solid fa-expand text-lg';
+                }
+            }
+        }
+
+        /* -------------------------------------------------------------------
+           MODÜL 1: 2D / 3D GEOMETRİK ÇİZİM TAHTASI (CANVAS)
+        ------------------------------------------------------------------- */
+        const canvas = document.getElementById('drawing-canvas');
+        const ctx = canvas.getContext('2d');
+        const boardContainer = document.getElementById('board-container');
+
+        const boardState = {
+            tool: 'pen',
+            color: '#0f172a',
+            width: 4,
+            fillShapes: false,
+            grid: 'none', // 'none', 'square', 'iso'
+            elements: [], // Kaydedilmiş çizimler ve şekiller
+            currentElement: null,
+            isDrawing: false,
+            selectedIndex: -1,
+            dragOffset: { x: 0, y: 0 },
+            resizeCorner: null
+        };
+
+        const toolNamesTR = {
+            pen: 'Serbest Kalem',
+            highlighter: 'Fosforlu İşaretleyici',
+            eraser: 'Silgi (Nesne / Çizgi Sil)',
+            line: 'Doğru Parçası',
+            select: 'Şekli Taşı / Köşeden Boyutlandır',
+            rect: 'Dikdörtgen / Kare',
+            triangle: 'Eşkenar / İkizkenar Üçgen',
+            right_triangle: 'Dik Üçgen',
+            circle: 'Çember / Daire',
+            pentagon: 'Düzgün Beşgen',
+            hexagon: 'Düzgün Altıgen',
+            cube3d: '3D Küp (Kesikli Arka Ayrıtlı)',
+            prism3d: '3D Dikdörtgenler Prizması',
+            tri_prism3d: '3D Üçgen Dik Prizma',
+            cylinder3d: '3D Dik Dairesel Silindir',
+            cone3d: '3D Dik Dairesel Koni',
+            pyramid3d: '3D Kare Piramit',
+            sphere3d: '3D Küre'
+        };
+
+        function resizeBoardCanvas() {
+            const rect = boardContainer.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            canvas.style.width = rect.width + 'px';
+            canvas.style.height = rect.height + 'px';
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            redrawBoard();
+        }
+
+        function setBoardTool(tool) {
+            boardState.tool = tool;
+            boardState.selectedIndex = -1;
+            document.querySelectorAll('.board-tool-btn').forEach(btn => {
+                btn.classList.remove('border-2', 'border-sky-600', 'bg-sky-50', 'dark:bg-sky-900/30', 'text-sky-700', 'dark:text-sky-300');
+                btn.classList.add('border', 'border-slate-200', 'dark:border-slate-700');
+            });
+            const activeBtn = document.querySelector(`.board-tool-btn[data-tool="${tool}"]`);
+            if (activeBtn) {
+                activeBtn.classList.remove('border', 'border-slate-200', 'dark:border-slate-700');
+                activeBtn.classList.add('border-2', 'border-sky-600', 'bg-sky-50', 'dark:bg-sky-900/30', 'text-sky-700', 'dark:text-sky-300');
+            }
+            document.getElementById('active-tool-name').textContent = toolNamesTR[tool] || tool;
+            boardContainer.style.cursor = tool === 'select' ? 'move' : (tool === 'eraser' ? 'cell' : 'crosshair');
+            redrawBoard();
+        }
+
+        function setBoardColor(color, btnEl) {
+            boardState.color = color;
+            document.querySelectorAll('.color-swatch').forEach(s => {
+                s.classList.remove('border-2', 'border-sky-500', 'scale-110');
+            });
+            if (btnEl) {
+                btnEl.classList.add('border-2', 'border-sky-500', 'scale-110');
+            }
+        }
+
+        function setBoardWidth(val) {
+            boardState.width = parseInt(val);
+            document.getElementById('stroke-width-label').textContent = val + ' px';
+        }
+
+        function toggleShapeFill(checked) {
+            boardState.fillShapes = checked;
+        }
+
+        function setBoardGrid(type) {
+            boardState.grid = type;
+            document.querySelectorAll('.grid-btn').forEach(b => {
+                b.classList.remove('bg-sky-600', 'text-white');
+                b.classList.add('bg-slate-100', 'dark:bg-slate-800', 'text-slate-700', 'dark:text-slate-300');
+            });
+            const activeG = document.getElementById('grid-' + type);
+            activeG.classList.add('bg-sky-600', 'text-white');
+            activeG.classList.remove('bg-slate-100', 'dark:bg-slate-800', 'text-slate-700', 'dark:text-slate-300');
+            redrawBoard();
+        }
+
+        function undoBoard() {
+            if (boardState.elements.length > 0) {
+                boardState.elements.pop();
+                boardState.selectedIndex = -1;
+                redrawBoard();
+            }
+        }
+
+        function clearBoard() {
+            boardState.elements = [];
+            boardState.selectedIndex = -1;
+            redrawBoard();
+            showToast('Çizim tahtası temizlendi.');
+        }
+
+        function saveBoardImage() {
+            // Arka plan rengini koruyarak PNG indir
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = canvas.width;
+            tempCanvas.height = canvas.height;
+            const tCtx = tempCanvas.getContext('2d');
+            tCtx.fillStyle = isDarkMode ? '#020617' : '#ffffff';
+            tCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+            tCtx.drawImage(canvas, 0, 0);
+
+            const link = document.createElement('a');
+            link.download = 'GeoTahta_Cizim.png';
+            link.href = tempCanvas.toDataURL('image/png');
+            link.click();
+            showToast('Tahta görüntüsü PNG olarak kaydedildi.');
+        }
+
+        /* Izgara Arka Planı Çizimi */
+        function drawBoardBackground() {
+            const w = boardContainer.clientWidth;
+            const h = boardContainer.clientHeight;
+            ctx.clearRect(0, 0, w, h);
+
+            if (boardState.grid === 'none') return;
+
+            ctx.save();
+            ctx.strokeStyle = isDarkMode ? 'rgba(148, 163, 184, 0.14)' : 'rgba(100, 116, 139, 0.18)';
+            ctx.fillStyle = isDarkMode ? 'rgba(148, 163, 184, 0.35)' : 'rgba(71, 85, 105, 0.35)';
+            ctx.lineWidth = 1;
+
+            if (boardState.grid === 'square') {
+                const step = 30;
+                ctx.beginPath();
+                for (let x = 0; x <= w; x += step) {
+                    ctx.moveTo(x, 0);
+                    ctx.lineTo(x, h);
+                }
+                for (let y = 0; y <= h; y += step) {
+                    ctx.moveTo(0, y);
+                    ctx.lineTo(w, y);
+                }
+                ctx.stroke();
+            } else if (boardState.grid === 'iso') {
+                const stepX = 32;
+                const stepY = 28;
+                for (let row = 0; row * stepY <= h; row++) {
+                    const offsetX = (row % 2 === 1) ? stepX / 2 : 0;
+                    for (let col = 0; col * stepX <= w; col++) {
+                        ctx.beginPath();
+                        ctx.arc(col * stepX + offsetX, row * stepY, 1.6, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            }
+            ctx.restore();
+        }
+
+        /* Tek Bir Elemanı (Kalem veya 2D/3D Geometrik Cisim) Çizme */
+        function renderElement(el) {
+            ctx.save();
+            ctx.strokeStyle = el.color;
+            ctx.fillStyle = el.color;
+            ctx.lineWidth = el.width;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            if (el.type === 'pen' || el.type === 'highlighter') {
+                if (el.type === 'highlighter') {
+                    ctx.globalAlpha = 0.35;
+                    ctx.lineWidth = Math.max(el.width * 3, 14);
+                }
+                if (el.points.length < 2) {
+                    ctx.beginPath();
+                    ctx.arc(el.points[0].x, el.points[0].y, ctx.lineWidth / 2, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    ctx.beginPath();
+                    ctx.moveTo(el.points[0].x, el.points[0].y);
+                    for (let i = 1; i < el.points.length; i++) {
+                        ctx.lineTo(el.points[i].x, el.points[i].y);
+                    }
+                    ctx.stroke();
+                }
+                ctx.restore();
+                return;
+            }
+
+            // Sınırlayıcı Kutu Koordinatları
+            const x1 = el.x1, y1 = el.y1, x2 = el.x2, y2 = el.y2;
+            const minX = Math.min(x1, x2), maxX = Math.max(x1, x2);
+            const minY = Math.min(y1, y2), maxY = Math.max(y1, y2);
+            const w = maxX - minX, h = maxY - minY;
+            const cx = minX + w / 2, cy = minY + h / 2;
+
+            // Dolgu Yardımcısı
+            const applyFill = () => {
+                if (el.fill) {
+                    ctx.save();
+                    ctx.globalAlpha = 0.18;
+                    ctx.fill();
+                    ctx.restore();
+                }
+            };
+
+            switch (el.type) {
+                case 'line':
+                    ctx.beginPath();
+                    ctx.moveTo(x1, y1);
+                    ctx.lineTo(x2, y2);
+                    ctx.stroke();
+                    break;
+
+                case 'rect':
+                    ctx.beginPath();
+                    ctx.rect(minX, minY, w, h);
+                    applyFill();
+                    ctx.stroke();
+                    break;
+
+                case 'triangle':
+                    ctx.beginPath();
+                    ctx.moveTo(cx, minY);
+                    ctx.lineTo(maxX, maxY);
+                    ctx.lineTo(minX, maxY);
+                    ctx.closePath();
+                    applyFill();
+                    ctx.stroke();
+                    break;
+
+                case 'right_triangle':
+                    ctx.beginPath();
+                    ctx.moveTo(minX, minY);
+                    ctx.lineTo(minX, maxY);
+                    ctx.lineTo(maxX, maxY);
+                    ctx.closePath();
+                    applyFill();
+                    ctx.stroke();
+                    // Diklik işareti
+                    const sq = Math.min(16, w * 0.2, h * 0.2);
+                    if (sq > 4) {
+                        ctx.strokeRect(minX, maxY - sq, sq, sq);
+                    }
+                    break;
+
+                case 'circle':
+                    const rx = w / 2, ry = h / 2;
+                    ctx.beginPath();
+                    ctx.ellipse(cx, cy, Math.max(1, rx), Math.max(1, ry), 0, 0, Math.PI * 2);
+                    applyFill();
+                    ctx.stroke();
+                    break;
+
+                case 'pentagon':
+                case 'hexagon': {
+                    const sides = el.type === 'pentagon' ? 5 : 6;
+                    const radX = w / 2, radY = h / 2;
+                    ctx.beginPath();
+                    for (let i = 0; i < sides; i++) {
+                        const angle = -Math.PI / 2 + (i * 2 * Math.PI) / sides;
+                        const px = cx + radX * Math.cos(angle);
+                        const py = cy + radY * Math.sin(angle);
+                        if (i === 0) ctx.moveTo(px, py);
+                        else ctx.lineTo(px, py);
+                    }
+                    ctx.closePath();
+                    applyFill();
+                    ctx.stroke();
+                    break;
+                }
+
+                /* 3D GEOMETRİK CİSİMLER (Kesikli Arka Ayrıtlar Dahil) */
+                case 'cube3d':
+                case 'prism3d': {
+                    const depthX = w * 0.32;
+                    const depthY = h * 0.26;
+                    const fw = w - depthX;
+                    const fh = h - depthY;
+                    const fx = minX;
+                    const fy = minY + depthY;
+
+                    if (el.fill) {
+                        ctx.save();
+                        ctx.globalAlpha = 0.14;
+                        ctx.fillRect(fx, fy, fw, fh);
+                        ctx.beginPath();
+                        ctx.moveTo(fx, fy);
+                        ctx.lineTo(fx + depthX, minY);
+                        ctx.lineTo(maxX, minY);
+                        ctx.lineTo(maxX, fy + fh - depthY);
+                        ctx.lineTo(fx + fw, fy + fh);
+                        ctx.lineTo(fx + fw, fy);
+                        ctx.closePath();
+                        ctx.fill();
+                        ctx.restore();
+                    }
+
+                    // Görünür ön yüz ve üst/sağ kenarlar
+                    ctx.beginPath();
+                    ctx.rect(fx, fy, fw, fh);
+                    ctx.moveTo(fx, fy);
+                    ctx.lineTo(fx + depthX, minY);
+                    ctx.lineTo(maxX, minY);
+                    ctx.lineTo(maxX, fy + fh - depthY);
+                    ctx.lineTo(fx + fw, fy + fh);
+                    ctx.moveTo(fx + fw, fy);
+                    ctx.lineTo(maxX, minY);
+                    ctx.stroke();
+
+                    // Görünmeyen arka ayrıtlar (Kesikli çizgi)
+                    ctx.save();
+                    ctx.setLineDash([6, 6]);
+                    ctx.globalAlpha = 0.65;
+                    ctx.beginPath();
+                    ctx.moveTo(fx + depthX, minY);
+                    ctx.lineTo(fx + depthX, fy + fh - depthY);
+                    ctx.lineTo(fx, fy + fh);
+                    ctx.moveTo(fx + depthX, fy + fh - depthY);
+                    ctx.lineTo(maxX, fy + fh - depthY);
+                    ctx.stroke();
+                    ctx.restore();
+                    break;
+                }
+
+                case 'tri_prism3d': {
+                    const dx = w * 0.35;
+                    const dy = h * 0.25;
+                    const bLeft = { x: minX, y: maxY };
+                    const bRight = { x: maxX - dx, y: maxY };
+                    const bTop = { x: (bLeft.x + bRight.x) / 2, y: minY + dy };
+
+                    const fLeft = { x: bLeft.x + dx, y: bLeft.y - dy };
+                    const fRight = { x: maxX, y: maxY - dy };
+                    const fTop = { x: bTop.x + dx, y: minY };
+
+                    if (el.fill) {
+                        ctx.save();
+                        ctx.globalAlpha = 0.15;
+                        ctx.beginPath();
+                        ctx.moveTo(bLeft.x, bLeft.y);
+                        ctx.lineTo(bTop.x, bTop.y);
+                        ctx.lineTo(fTop.x, fTop.y);
+                        ctx.lineTo(fRight.x, fRight.y);
+                        ctx.lineTo(bRight.x, bRight.y);
+                        ctx.closePath();
+                        ctx.fill();
+                        ctx.restore();
+                    }
+
+                    // Ön üçgen ve görünür kenarlar
+                    ctx.beginPath();
+                    ctx.moveTo(bLeft.x, bLeft.y);
+                    ctx.lineTo(bRight.x, bRight.y);
+                    ctx.lineTo(bTop.x, bTop.y);
+                    ctx.closePath();
+                    ctx.moveTo(bTop.x, bTop.y);
+                    ctx.lineTo(fTop.x, fTop.y);
+                    ctx.lineTo(fRight.x, fRight.y);
+                    ctx.lineTo(bRight.x, bRight.y);
+                    ctx.stroke();
+
+                    // Arka görünmeyen ayrıtlar (Kesikli)
+                    ctx.save();
+                    ctx.setLineDash([6, 6]);
+                    ctx.globalAlpha = 0.65;
+                    ctx.beginPath();
+                    ctx.moveTo(bLeft.x, bLeft.y);
+                    ctx.lineTo(fLeft.x, fLeft.y);
+                    ctx.lineTo(fTop.x, fTop.y);
+                    ctx.moveTo(fLeft.x, fLeft.y);
+                    ctx.lineTo(fRight.x, fRight.y);
+                    ctx.stroke();
+                    ctx.restore();
+                    break;
+                }
+
+                case 'cylinder3d': {
+                    const rx = w / 2;
+                    const ry = Math.min(h * 0.18, 35);
+                    if (el.fill) {
+                        ctx.save();
+                        ctx.globalAlpha = 0.15;
+                        ctx.beginPath();
+                        ctx.ellipse(cx, minY + ry, rx, ry, 0, 0, Math.PI * 2);
+                        ctx.rect(minX, minY + ry, w, h - 2 * ry);
+                        ctx.ellipse(cx, maxY - ry, rx, ry, 0, 0, Math.PI);
+                        ctx.fill();
+                        ctx.restore();
+                    }
+                    // Üst elips
+                    ctx.beginPath();
+                    ctx.ellipse(cx, minY + ry, Math.max(1, rx), Math.max(1, ry), 0, 0, Math.PI * 2);
+                    // Yan doğrular
+                    ctx.moveTo(minX, minY + ry);
+                    ctx.lineTo(minX, maxY - ry);
+                    ctx.moveTo(maxX, minY + ry);
+                    ctx.lineTo(maxX, maxY - ry);
+                    // Alt ön yay
+                    ctx.stroke();
+                    ctx.beginPath();
+                    ctx.ellipse(cx, maxY - ry, Math.max(1, rx), Math.max(1, ry), 0, 0, Math.PI);
+                    ctx.stroke();
+                    // Alt arka kesikli yay
+                    ctx.save();
+                    ctx.setLineDash([6, 6]);
+                    ctx.globalAlpha = 0.65;
+                    ctx.beginPath();
+                    ctx.ellipse(cx, maxY - ry, Math.max(1, rx), Math.max(1, ry), 0, Math.PI, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                    break;
+                }
+
+                case 'cone3d': {
+                    const rx = w / 2;
+                    const ry = Math.min(h * 0.18, 35);
+                    if (el.fill) {
+                        ctx.save();
+                        ctx.globalAlpha = 0.15;
+                        ctx.beginPath();
+                        ctx.moveTo(cx, minY);
+                        ctx.lineTo(minX, maxY - ry);
+                        ctx.ellipse(cx, maxY - ry, rx, ry, 0, Math.PI, 0, true);
+                        ctx.closePath();
+                        ctx.fill();
+                        ctx.restore();
+                    }
+                    ctx.beginPath();
+                    ctx.moveTo(cx, minY);
+                    ctx.lineTo(minX, maxY - ry);
+                    ctx.moveTo(cx, minY);
+                    ctx.lineTo(maxX, maxY - ry);
+                    ctx.stroke();
+
+                    ctx.beginPath();
+                    ctx.ellipse(cx, maxY - ry, Math.max(1, rx), Math.max(1, ry), 0, 0, Math.PI);
+                    ctx.stroke();
+
+                    ctx.save();
+                    ctx.setLineDash([6, 6]);
+                    ctx.globalAlpha = 0.65;
+                    ctx.beginPath();
+                    ctx.ellipse(cx, maxY - ry, Math.max(1, rx), Math.max(1, ry), 0, Math.PI, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                    break;
+                }
+
+                case 'pyramid3d': {
+                    const apex = { x: cx, y: minY };
+                    const p1 = { x: minX, y: maxY - h * 0.12 };
+                    const p2 = { x: cx + w * 0.15, y: maxY };
+                    const p3 = { x: maxX, y: maxY - h * 0.18 };
+                    const p4 = { x: cx - w * 0.15, y: maxY - h * 0.3 };
+
+                    if (el.fill) {
+                        ctx.save();
+                        ctx.globalAlpha = 0.15;
+                        ctx.beginPath();
+                        ctx.moveTo(apex.x, apex.y);
+                        ctx.lineTo(p1.x, p1.y);
+                        ctx.lineTo(p2.x, p2.y);
+                        ctx.lineTo(p3.x, p3.y);
+                        ctx.closePath();
+                        ctx.fill();
+                        ctx.restore();
+                    }
+
+                    ctx.beginPath();
+                    ctx.moveTo(apex.x, apex.y);
+                    ctx.lineTo(p1.x, p1.y);
+                    ctx.lineTo(p2.x, p2.y);
+                    ctx.lineTo(p3.x, p3.y);
+                    ctx.closePath();
+                    ctx.moveTo(apex.x, apex.y);
+                    ctx.lineTo(p2.x, p2.y);
+                    ctx.stroke();
+
+                    // Arka köşe kesikli çizgileri
+                    ctx.save();
+                    ctx.setLineDash([6, 6]);
+                    ctx.globalAlpha = 0.65;
+                    ctx.beginPath();
+                    ctx.moveTo(apex.x, apex.y);
+                    ctx.lineTo(p4.x, p4.y);
+                    ctx.lineTo(p1.x, p1.y);
+                    ctx.moveTo(p4.x, p4.y);
+                    ctx.lineTo(p3.x, p3.y);
+                    ctx.stroke();
+                    ctx.restore();
+                    break;
+                }
+
+                case 'sphere3d': {
+                    const r = Math.min(w, h) / 2;
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, Math.max(1, r), 0, Math.PI * 2);
+                    applyFill();
+                    ctx.stroke();
+
+                    // Ekvator ön yay
+                    ctx.beginPath();
+                    ctx.ellipse(cx, cy, Math.max(1, r), Math.max(1, r * 0.32), 0, 0, Math.PI);
+                    ctx.stroke();
+
+                    // Ekvator arka kesikli yay
+                    ctx.save();
+                    ctx.setLineDash([6, 6]);
+                    ctx.globalAlpha = 0.65;
+                    ctx.beginPath();
+                    ctx.ellipse(cx, cy, Math.max(1, r), Math.max(1, r * 0.32), 0, Math.PI, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                    break;
+                }
+            }
+
+            ctx.restore();
+        }
+
+        /* Seçili Şeklin Etrafına Tutamaç (Handle) Çizme */
+        function drawSelectionHandles(el) {
+            if (!el || el.type === 'pen' || el.type === 'highlighter') return;
+            const minX = Math.min(el.x1, el.x2), maxX = Math.max(el.x1, el.x2);
+            const minY = Math.min(el.y1, el.y2), maxY = Math.max(el.y1, el.y2);
+
+            ctx.save();
+            ctx.strokeStyle = '#0284c7';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([4, 4]);
+            ctx.strokeRect(minX - 4, minY - 4, (maxX - minX) + 8, (maxY - minY) + 8);
+            ctx.setLineDash([]);
+
+            // Köşe tutamaçları
+            const corners = [
+                { x: minX - 4, y: minY - 4 },
+                { x: maxX + 4, y: minY - 4 },
+                { x: maxX + 4, y: maxY + 4 },
+                { x: minX - 4, y: maxY + 4 }
+            ];
+            ctx.fillStyle = '#ffffff';
+            corners.forEach(c => {
+                ctx.beginPath();
+                ctx.arc(c.x, c.y, 7, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            });
+            ctx.restore();
+        }
+
+        function redrawBoard() {
+            drawBoardBackground();
+            boardState.elements.forEach(el => renderElement(el));
+            if (boardState.currentElement) {
+                renderElement(boardState.currentElement);
+            }
+            if (boardState.selectedIndex >= 0 && boardState.elements[boardState.selectedIndex]) {
+                drawSelectionHandles(boardState.elements[boardState.selectedIndex]);
+            }
+        }
+
+        /* Fare ve Dokunmatik Olayları (Pointer Events) */
+        function getPointerPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            return {
+                x: e.clientX - rect.left,
+                y: e.clientY - rect.top
+            };
+        }
+
+        function hitTestElement(pos) {
+            for (let i = boardState.elements.length - 1; i >= 0; i--) {
+                const el = boardState.elements[i];
+                if (el.type === 'pen' || el.type === 'highlighter') {
+                    for (const pt of el.points) {
+                        if (Math.hypot(pt.x - pos.x, pt.y - pos.y) < 18) return i;
+                    }
+                } else {
+                    const minX = Math.min(el.x1, el.x2) - 10;
+                    const maxX = Math.max(el.x1, el.x2) + 10;
+                    const minY = Math.min(el.y1, el.y2) - 10;
+                    const maxY = Math.max(el.y1, el.y2) + 10;
+                    if (pos.x >= minX && pos.x <= maxX && pos.y >= minY && pos.y <= maxY) {
+                        return i;
+                    }
+                }
+            }
+            return -1;
+        }
+
+        canvas.addEventListener('pointerdown', (e) => {
+            canvas.setPointerCapture(e.pointerId);
+            const pos = getPointerPos(e);
+            boardState.isDrawing = true;
+
+            if (boardState.tool === 'eraser') {
+                const hit = hitTestElement(pos);
+                if (hit !== -1) {
+                    boardState.elements.splice(hit, 1);
+                    redrawBoard();
+                }
+                return;
+            }
+
+            if (boardState.tool === 'select') {
+                // Önce seçili elemanın köşe tutamacına tıklandı mı kontrol et
+                if (boardState.selectedIndex >= 0) {
+                    const sel = boardState.elements[boardState.selectedIndex];
+                    const minX = Math.min(sel.x1, sel.x2), maxX = Math.max(sel.x1, sel.x2);
+                    const minY = Math.min(sel.y1, sel.y2), maxY = Math.max(sel.y1, sel.y2);
+                    const handles = [
+                        { name: 'tl', x: minX - 4, y: minY - 4 },
+                        { name: 'tr', x: maxX + 4, y: minY - 4 },
+                        { name: 'br', x: maxX + 4, y: maxY + 4 },
+                        { name: 'bl', x: minX - 4, y: maxY + 4 }
+                    ];
+                    for (const h of handles) {
+                        if (Math.hypot(h.x - pos.x, h.y - pos.y) < 18) {
+                            boardState.resizeCorner = h.name;
+                            sel.x1 = minX; sel.y1 = minY; sel.x2 = maxX; sel.y2 = maxY;
+                            return;
+                        }
+                    }
+                }
+
+                const hit = hitTestElement(pos);
+                boardState.selectedIndex = hit;
+                boardState.resizeCorner = null;
+                if (hit !== -1) {
+                    const el = boardState.elements[hit];
+                    boardState.dragOffset = { x: pos.x, y: pos.y };
+                }
+                redrawBoard();
+                return;
+            }
+
+            if (boardState.tool === 'pen' || boardState.tool === 'highlighter') {
+                boardState.currentElement = {
+                    type: boardState.tool,
+                    color: boardState.color,
+                    width: boardState.width,
+                    points: [pos]
+                };
+            } else {
+                boardState.currentElement = {
+                    type: boardState.tool,
+                    color: boardState.color,
+                    width: boardState.width,
+                    fill: boardState.fillShapes,
+                    x1: pos.x,
+                    y1: pos.y,
+                    x2: pos.x,
+                    y2: pos.y
+                };
+            }
+            redrawBoard();
+        });
+
+        canvas.addEventListener('pointermove', (e) => {
+            if (!boardState.isDrawing) return;
+            const pos = getPointerPos(e);
+
+            if (boardState.tool === 'eraser') {
+                const hit = hitTestElement(pos);
+                if (hit !== -1) {
+                    boardState.elements.splice(hit, 1);
+                    redrawBoard();
+                }
+                return;
+            }
+
+            if (boardState.tool === 'select' && boardState.selectedIndex >= 0) {
+                const el = boardState.elements[boardState.selectedIndex];
+                if (boardState.resizeCorner && el.type !== 'pen' && el.type !== 'highlighter') {
+                    if (boardState.resizeCorner === 'br') { el.x2 = pos.x; el.y2 = pos.y; }
+                    else if (boardState.resizeCorner === 'tl') { el.x1 = pos.x; el.y1 = pos.y; }
+                    else if (boardState.resizeCorner === 'tr') { el.x2 = pos.x; el.y1 = pos.y; }
+                    else if (boardState.resizeCorner === 'bl') { el.x1 = pos.x; el.y2 = pos.y; }
+                } else {
+                    const dx = pos.x - boardState.dragOffset.x;
+                    const dy = pos.y - boardState.dragOffset.y;
+                    boardState.dragOffset = { x: pos.x, y: pos.y };
+                    if (el.type === 'pen' || el.type === 'highlighter') {
+                        el.points.forEach(p => { p.x += dx; p.y += dy; });
+                    } else {
+                        el.x1 += dx; el.y1 += dy; el.x2 += dx; el.y2 += dy;
+                    }
+                }
+                redrawBoard();
+                return;
+            }
+
+            if (!boardState.currentElement) return;
+            if (boardState.currentElement.type === 'pen' || boardState.currentElement.type === 'highlighter') {
+                boardState.currentElement.points.push(pos);
+            } else {
+                boardState.currentElement.x2 = pos.x;
+                boardState.currentElement.y2 = pos.y;
+            }
+            redrawBoard();
+        });
+
+        canvas.addEventListener('pointerup', (e) => {
+            if (!boardState.isDrawing) return;
+            boardState.isDrawing = false;
+            boardState.resizeCorner = null;
+
+            if (boardState.currentElement) {
+                // Çok küçük kazara tıklamaları şekil olarak ekleme
+                if (boardState.currentElement.type !== 'pen' && boardState.currentElement.type !== 'highlighter') {
+                    const dist = Math.hypot(boardState.currentElement.x2 - boardState.currentElement.x1, boardState.currentElement.y2 - boardState.currentElement.y1);
+                    if (dist > 8) {
+                        boardState.elements.push(boardState.currentElement);
+                    }
+                } else {
+                    boardState.elements.push(boardState.currentElement);
+                }
+                boardState.currentElement = null;
+                redrawBoard();
+            }
+        });
+
+
+        /* -------------------------------------------------------------------
+           MODÜL 2: 7. SINIF BİRİM KÜPLER VE FARKLI YÖNLERDEN GÖRÜNÜMLER (3D)
+        ------------------------------------------------------------------- */
+        let cubeSimInitialized = false;
+        let cubeScene, cubeCamera, cubeRenderer;
+        let cubeGridSize = 6; // 6x6x6 birim küp alanı
+        let cubeMap = new Map(); // "x,y,z" -> THREE.Mesh
+        let cubeMeshes = [];
+        let basePlaneMesh;
+        let cubeInteractMode = 'add'; // 'add', 'remove', 'orbit'
+        let quizMasked = false;
+
+        // Kamera küresel koordinatları (Orbit kontrolü)
+        let camSpherical = { radius: 13.5, theta: Math.PI / 4, phi: Math.PI / 3 };
+        let isDraggingCubeCam = false;
+        let pointerDownPos = { x: 0, y: 0 };
+        let prevPointerPos = { x: 0, y: 0 };
+
+        function initCubeSimulation() {
+            const container = document.getElementById('cube-3d-container');
+            cubeScene = new THREE.Scene();
+
+            const w = container.clientWidth || 600;
+            const h = container.clientHeight || 500;
+            cubeCamera = new THREE.PerspectiveCamera(42, w / h, 0.1, 100);
+            updateCubeCameraPosition();
+
+            cubeRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            cubeRenderer.setSize(w, h);
+            cubeRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            container.appendChild(cubeRenderer.domElement);
+
+            // Işıklandırma
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.72);
+            cubeScene.add(ambientLight);
+
+            const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.65);
+            dirLight1.position.set(10, 18, 12);
+            cubeScene.add(dirLight1);
+
+            const dirLight2 = new THREE.DirectionalLight(0x93c5fd, 0.35);
+            dirLight2.position.set(-10, 8, -10);
+            cubeScene.add(dirLight2);
+
+            // 6x6 Zemin Izgarası (y = 0 düzlemi)
+            const gridHelper = new THREE.GridHelper(cubeGridSize, cubeGridSize, 0x0284c7, 0x94a3b8);
+            gridHelper.position.set(0, 0, 0);
+            cubeScene.add(gridHelper);
+
+            // Zemin tıklama düzlemi (Görünmez raycast hedefi)
+            const planeGeo = new THREE.PlaneGeometry(cubeGridSize, cubeGridSize);
+            planeGeo.rotateX(-Math.PI / 2);
+            const planeMat = new THREE.MeshBasicMaterial({ visible: false });
+            basePlaneMesh = new THREE.Mesh(planeGeo, planeMat);
+            basePlaneMesh.userData = { isBasePlane: true };
+            cubeScene.add(basePlaneMesh);
+
+            // ÖN YÖN GÖSTERGESİ (Kırmızı 3D Ok - Z+ yönü ÖNDEN BAKIŞTIR)
+            const arrowDir = new THREE.Vector3(0, 0, -1);
+            const arrowOrigin = new THREE.Vector3(0, 0.05, cubeGridSize / 2 + 1.4);
+            const arrowHelper = new THREE.ArrowHelper(arrowDir, arrowOrigin, 1.1, 0xe11d48, 0.4, 0.35);
+            cubeScene.add(arrowHelper);
+
+            // Etkileşim Olayları
+            setupCubeInteractions(cubeRenderer.domElement);
+
+            // Varsayılan Örnek Yapıyı Yükle
+            loadCubePreset('l_shape');
+
+            cubeSimInitialized = true;
+            animateCubes();
+        }
+
+        function updateCubeCameraPosition() {
+            if (!cubeCamera) return;
+            const center = new THREE.Vector3(0, 1.5, 0);
+            const sinPhi = Math.sin(camSpherical.phi);
+            cubeCamera.position.x = center.x + camSpherical.radius * sinPhi * Math.sin(camSpherical.theta);
+            cubeCamera.position.y = center.y + camSpherical.radius * Math.cos(camSpherical.phi);
+            cubeCamera.position.z = center.z + camSpherical.radius * sinPhi * Math.cos(camSpherical.theta);
+            cubeCamera.lookAt(center);
+        }
+
+        function snapCubeCamera(view) {
+            // Ön taraf +Z eksenidir (theta = 0)
+            switch (view) {
+                case 'iso':
+                    camSpherical = { radius: 13.5, theta: Math.PI / 4.2, phi: Math.PI / 3.1 };
+                    break;
+                case 'front':
+                    camSpherical = { radius: 13.5, theta: 0, phi: Math.PI / 2.02 };
+                    break;
+                case 'back':
+                    camSpherical = { radius: 13.5, theta: Math.PI, phi: Math.PI / 2.02 };
+                    break;
+                case 'right':
+                    camSpherical = { radius: 13.5, theta: Math.PI / 2, phi: Math.PI / 2.02 };
+                    break;
+                case 'left':
+                    camSpherical = { radius: 13.5, theta: -Math.PI / 2, phi: Math.PI / 2.02 };
+                    break;
+                case 'top':
+                    camSpherical = { radius: 13.5, theta: 0, phi: 0.04 };
+                    break;
+            }
+            updateCubeCameraPosition();
+        }
+
+        function setCubeMode(mode) {
+            cubeInteractMode = mode;
+            document.querySelectorAll('.cube-mode-btn').forEach(b => {
+                b.classList.remove('bg-emerald-600', 'bg-rose-600', 'bg-sky-600', 'text-white', 'shadow-sm');
+                b.classList.add('text-slate-700', 'dark:text-slate-300');
+            });
+            const btn = document.getElementById('cube-mode-' + mode);
+            btn.classList.remove('text-slate-700', 'dark:text-slate-300');
+            if (mode === 'add') btn.classList.add('bg-emerald-600', 'text-white', 'shadow-sm');
+            if (mode === 'remove') btn.classList.add('bg-rose-600', 'text-white', 'shadow-sm');
+            if (mode === 'orbit') btn.classList.add('bg-sky-600', 'text-white', 'shadow-sm');
+        }
+
+        /* Birim Küp Ekleme / Silme (Koordinatlar: gx, gy, gz in 0..5) */
+        const levelColors = [0x38bdf8, 0x0ea5e9, 0x0284c7, 0x6366f1, 0x8b5cf6, 0xec4899];
+
+        function addUnitCube(gx, gy, gz) {
+            if (gx < 0 || gx >= cubeGridSize || gy < 0 || gy >= cubeGridSize || gz < 0 || gz >= cubeGridSize) {
+                showToast('Izgara sınırına ulaşıldı (Maksimum 6x6x6).');
+                return false;
+            }
+            const key = `${gx},${gy},${gz}`;
+            if (cubeMap.has(key)) return false;
+
+            const geo = new THREE.BoxGeometry(0.98, 0.98, 0.98);
+            const mat = new THREE.MeshStandardMaterial({
+                color: levelColors[gy % levelColors.length],
+                roughness: 0.35,
+                metalness: 0.05
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+
+            // Grid koordinatını dünya koordinatına çevir (-2.5 .. +2.5)
+            const offset = cubeGridSize / 2 - 0.5;
+            mesh.position.set(gx - offset, gy + 0.5, gz - offset);
+
+            // Belirgin siyah/koyu kenar çizgileri
+            const edges = new THREE.EdgesGeometry(geo);
+            const lineMat = new THREE.LineBasicMaterial({ color: 0x0f172a, linewidth: 2 });
+            const wireframe = new THREE.LineSegments(edges, lineMat);
+            mesh.add(wireframe);
+
+            mesh.userData = { gx, gy, gz };
+            cubeScene.add(mesh);
+            cubeMap.set(key, mesh);
+            cubeMeshes.push(mesh);
+
+            updateCubeProjections();
+            return true;
+        }
+
+        function removeUnitCube(gx, gy, gz) {
+            const key = `${gx},${gy},${gz}`;
+            const mesh = cubeMap.get(key);
+            if (!mesh) return;
+
+            cubeScene.remove(mesh);
+            cubeMap.delete(key);
+            cubeMeshes = cubeMeshes.filter(m => m !== mesh);
+            updateCubeProjections();
+        }
+
+        function clearAllCubes() {
+            cubeMeshes.forEach(m => cubeScene.remove(m));
+            cubeMeshes = [];
+            cubeMap.clear();
+            // Boş kalmaması için merkeze 1 küp bırak veya tamamen sıfırla
+            updateCubeProjections();
+            showToast('Tüm birim küpler temizlendi. Zemine dokunarak yeni küp ekleyebilirsiniz.');
+        }
+
+        function loadCubePreset(preset) {
+            cubeMeshes.forEach(m => cubeScene.remove(m));
+            cubeMeshes = [];
+            cubeMap.clear();
+
+            const coords = [];
+            if (preset === 'l_shape') {
+                coords.push([2,0,3],[3,0,3],[4,0,3],[2,1,3],[2,2,3],[2,0,2]);
+            } else if (preset === 'tower') {
+                coords.push([2,0,2],[2,1,2],[2,2,2],[2,3,2],[1,0,2],[3,0,2],[2,0,3],[2,1,3]);
+            } else if (preset === 'bridge') {
+                coords.push([1,0,2],[1,1,2],[1,2,2],[2,2,2],[3,2,2],[4,0,2],[4,1,2],[4,2,2]);
+            } else if (preset === 'stairs') {
+                coords.push([1,0,3],[2,0,3],[3,0,3],[2,1,3],[3,1,3],[3,2,3],[1,0,2],[2,0,2],[2,1,2]);
+            } else {
+                coords.push([2,0,2]);
+            }
+
+            coords.forEach(([x, y, z]) => addUnitCube(x, y, z));
+            snapCubeCamera('iso');
+        }
+
+        /* Raycasting ve Orbit Dokunmatik/Fare Kontrolü */
+        function setupCubeInteractions(domEl) {
+            const raycaster = new THREE.Raycaster();
+            const mouse = new THREE.Vector2();
+
+            domEl.addEventListener('pointerdown', (e) => {
+                isDraggingCubeCam = true;
+                pointerDownPos = { x: e.clientX, y: e.clientY };
+                prevPointerPos = { x: e.clientX, y: e.clientY };
+            });
+
+            domEl.addEventListener('pointermove', (e) => {
+                if (!isDraggingCubeCam) return;
+                const dx = e.clientX - prevPointerPos.x;
+                const dy = e.clientY - prevPointerPos.y;
+                prevPointerPos = { x: e.clientX, y: e.clientY };
+
+                camSpherical.theta -= dx * 0.008;
+                camSpherical.phi = Math.max(0.05, Math.min(Math.PI / 2 - 0.02, camSpherical.phi - dy * 0.008));
+                updateCubeCameraPosition();
+            });
+
+            domEl.addEventListener('pointerup', (e) => {
+                isDraggingCubeCam = false;
+                const moveDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+                // Sürükleme değilse (tıklama/dokunma ise) küp ekle veya sil
+                if (moveDist < 8 && cubeInteractMode !== 'orbit') {
+                    const rect = domEl.getBoundingClientRect();
+                    mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+                    mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+                    raycaster.setFromCamera(mouse, cubeCamera);
+                    const targets = [...cubeMeshes, basePlaneMesh];
+                    const intersects = raycaster.intersectObjects(targets, false);
+
+                    if (intersects.length > 0) {
+                        const hit = intersects[0];
+                        // Sağ tık veya Silme modu
+                        if (e.button === 2 || cubeInteractMode === 'remove') {
+                            if (!hit.object.userData.isBasePlane) {
+                                const { gx, gy, gz } = hit.object.userData;
+                                removeUnitCube(gx, gy, gz);
+                            }
+                        } else if (cubeInteractMode === 'add') {
+                            if (hit.object.userData.isBasePlane) {
+                                const offset = cubeGridSize / 2;
+                                const gx = Math.floor(hit.point.x + offset);
+                                const gz = Math.floor(hit.point.z + offset);
+                                addUnitCube(gx, 0, gz);
+                            } else {
+                                const { gx, gy, gz } = hit.object.userData;
+                                const n = hit.face.normal;
+                                addUnitCube(gx + Math.round(n.x), gy + Math.round(n.y), gz + Math.round(n.z));
+                            }
+                        }
+                    }
+                }
+            });
+
+            domEl.addEventListener('contextmenu', e => e.preventDefault());
+        }
+
+        /* 5 Yönden 2D Görünüm Matrislerini Hesaplama ve Çizme */
+        function updateCubeProjections() {
+            document.getElementById('cube-count-badge').textContent = cubeMeshes.length;
+
+            const N = cubeGridSize; // 6
+            // 6x6 boş matris oluşturucu (row: 0 üstten alta, col: 0 soldan sağa)
+            const makeGrid = () => Array.from({ length: N }, () => Array(N).fill(null));
+
+            const frontGrid = makeGrid();
+            const backGrid = makeGrid();
+            const rightGrid = makeGrid();
+            const leftGrid = makeGrid();
+            const topGrid = makeGrid();
+
+            // Her küp (gx, gy, gz) için izdüşümleri doldur
+            // gx: 0 (sol) .. 5 (sağ)
+            // gy: 0 (alt) .. 5 (üst)
+            // gz: 0 (arka) .. 5 (ön)
+            cubeMeshes.forEach(m => {
+                const { gx, gy, gz } = m.userData;
+                const rowY = (N - 1) - gy; // Yükseklik ekranda yukarıdan aşağıya ters
+
+                // 1. ÖNDEN (+Z yönünden bakış: sol->sağ gx, yukarı->aşağı rowY)
+                if (frontGrid[rowY][gx] === null || gz > frontGrid[rowY][gx]) {
+                    frontGrid[rowY][gx] = gz;
+                }
+
+                // 2. ARKADAN (-Z yönünden bakış: sol->sağ (N-1-gx))
+                const backCol = (N - 1) - gx;
+                const backDepth = (N - 1) - gz;
+                if (backGrid[rowY][backCol] === null || backDepth > backGrid[rowY][backCol]) {
+                    backGrid[rowY][backCol] = backDepth;
+                }
+
+                // 3. SAĞDAN (+X yönünden bakış: sol->sağ (N-1-gz))
+                const rightCol = (N - 1) - gz;
+                if (rightGrid[rowY][rightCol] === null || gx > rightGrid[rowY][rightCol]) {
+                    rightGrid[rowY][rightCol] = gx;
+                }
+
+                // 4. SOLDAN (-X yönünden bakış: sol->sağ gz)
+                const leftDepth = (N - 1) - gx;
+                if (leftGrid[rowY][gz] === null || leftDepth > leftGrid[rowY][gz]) {
+                    leftGrid[rowY][gz] = leftDepth;
+                }
+
+                // 5. ÜSTTEN (+Y yönünden bakış: sol->sağ gx, yukarı->aşağı gz)
+                if (topGrid[gz][gx] === null || gy > topGrid[gz][gx]) {
+                    topGrid[gz][gx] = gy;
+                }
+            });
+
+            renderProjectionTable('proj-front', frontGrid, 'rose');
+            renderProjectionTable('proj-back', backGrid, 'slate');
+            renderProjectionTable('proj-right', rightGrid, 'emerald');
+            renderProjectionTable('proj-left', leftGrid, 'amber');
+            renderProjectionTable('proj-top', topGrid, 'sky');
+        }
+
+        function renderProjectionTable(containerId, grid, colorTheme) {
+            const el = document.getElementById(containerId);
+            el.innerHTML = '';
+            const colorMap = {
+                rose: ['bg-rose-300', 'bg-rose-400', 'bg-rose-500', 'bg-rose-600', 'bg-rose-700', 'bg-rose-800'],
+                slate: ['bg-slate-400', 'bg-slate-500', 'bg-slate-600', 'bg-slate-700', 'bg-slate-800', 'bg-slate-900'],
+                emerald: ['bg-emerald-300', 'bg-emerald-400', 'bg-emerald-500', 'bg-emerald-600', 'bg-emerald-700', 'bg-emerald-800'],
+                amber: ['bg-amber-300', 'bg-amber-400', 'bg-amber-500', 'bg-amber-600', 'bg-amber-700', 'bg-amber-800'],
+                sky: ['bg-sky-300', 'bg-sky-400', 'bg-sky-500', 'bg-sky-600', 'bg-sky-700', 'bg-sky-800']
+            };
+
+            for (let r = 0; r < cubeGridSize; r++) {
+                for (let c = 0; c < cubeGridSize; c++) {
+                    const cell = document.createElement('div');
+                    const depth = grid[r][c];
+                    if (depth !== null) {
+                        const shade = colorMap[colorTheme][Math.min(5, Math.max(0, depth))];
+                        cell.className = `w-5 h-5 sm:w-6 sm:h-6 rounded-sm ${shade} border border-black/20 transition-all`;
+                    } else {
+                        cell.className = 'w-5 h-5 sm:w-6 sm:h-6 rounded-sm bg-white dark:bg-slate-900/90';
+                    }
+                    el.appendChild(cell);
+                }
+            }
+        }
+
+        function toggleQuizMask() {
+            quizMasked = !quizMasked;
+            const overlay = document.getElementById('quiz-overlay');
+            const btn = document.getElementById('quiz-mask-btn');
+            if (quizMasked) {
+                overlay.classList.remove('hidden');
+                btn.innerHTML = '<i class="fa-solid fa-eye"></i><span>Cevapları Aç</span>';
+            } else {
+                overlay.classList.add('hidden');
+                btn.innerHTML = '<i class="fa-solid fa-eye-slash"></i><span>Kendini Dene</span>';
+            }
+        }
+
+        function resizeCubeRenderer() {
+            if (!cubeRenderer || !cubeCamera) return;
+            const container = document.getElementById('cube-3d-container');
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+            if (w > 0 && h > 0) {
+                cubeCamera.aspect = w / h;
+                cubeCamera.updateProjectionMatrix();
+                cubeRenderer.setSize(w, h);
+            }
+        }
+
+        function animateCubes() {
+            requestAnimationFrame(animateCubes);
+            if (activeTab === 'cubes' && cubeRenderer && cubeScene && cubeCamera) {
+                cubeRenderer.render(cubeScene, cubeCamera);
+            }
+        }
+
+
+        /* -------------------------------------------------------------------
+           MODÜL 3: 3D CİSİMLERİN AÇINIMLARI, YÜZEY ALANI VE HACİM
+        ------------------------------------------------------------------- */
+        let netSimInitialized = false;
+        let netScene, netCamera, netRenderer;
+        let netRootGroup = null;
+        let currentNetSolid = 'cube';
+        let unfoldProgress = 0; // 0.0 (kapalı) .. 1.0 (tam açık)
+        let netAnimTarget = null;
+
+        // Cisim boyut parametreleri
+        const solidParams = {
+            cube: { a: 4 },
+            rect_prism: { a: 4, b: 3, c: 5 },
+            tri_prism: { a: 4, h: 5 }, // Eşkenar üçgen taban kenarı a, yükseklik h
+            pyramid: { a: 4, h: 4 }, // Kare taban kenarı a, yükseklik h
+            cylinder: { r: 2, h: 5 },
+            cone: { r: 2, h: 4 }
+        };
+
+        // Açınım menteşe referansları
+        let netHinges = [];
+        let netCamSpherical = { radius: 16, theta: Math.PI / 5, phi: Math.PI / 3.2 };
+        let isDraggingNetCam = false;
+        let prevNetPointer = { x: 0, y: 0 };
+
+        function initNetSimulation() {
+            const container = document.getElementById('net-3d-container');
+            netScene = new THREE.Scene();
+
+            const w = container.clientWidth || 600;
+            const h = container.clientHeight || 500;
+            netCamera = new THREE.PerspectiveCamera(42, w / h, 0.1, 100);
+            updateNetCameraPosition();
+
+            netRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            netRenderer.setSize(w, h);
+            netRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            container.appendChild(netRenderer.domElement);
+
+            const amb = new THREE.AmbientLight(0xffffff, 0.78);
+            netScene.add(amb);
+
+            const dir = new THREE.DirectionalLight(0xffffff, 0.6);
+            dir.position.set(12, 20, 14);
+            netScene.add(dir);
+
+            const grid = new THREE.GridHelper(20, 20, 0x94a3b8, 0xcbd5e1);
+            grid.position.y = -0.02;
+            netScene.add(grid);
+
+            // Döndürme olayları
+            const domEl = netRenderer.domElement;
+            domEl.addEventListener('pointerdown', (e) => {
+                isDraggingNetCam = true;
+                prevNetPointer = { x: e.clientX, y: e.clientY };
+            });
+            domEl.addEventListener('pointermove', (e) => {
+                if (!isDraggingNetCam) return;
+                const dx = e.clientX - prevNetPointer.x;
+                const dy = e.clientY - prevNetPointer.y;
+                prevNetPointer = { x: e.clientX, y: e.clientY };
+                netCamSpherical.theta -= dx * 0.008;
+                netCamSpherical.phi = Math.max(0.08, Math.min(Math.PI / 2 - 0.03, netCamSpherical.phi - dy * 0.008));
+                updateNetCameraPosition();
+            });
+            domEl.addEventListener('pointerup', () => { isDraggingNetCam = false; });
+
+            selectNetSolid('cube');
+            netSimInitialized = true;
+            animateNets();
+        }
+
+        function updateNetCameraPosition() {
+            if (!netCamera) return;
+            const center = new THREE.Vector3(0, 1.2, 0);
+            const sinPhi = Math.sin(netCamSpherical.phi);
+            netCamera.position.x = center.x + netCamSpherical.radius * sinPhi * Math.sin(netCamSpherical.theta);
+            netCamera.position.y = center.y + netCamSpherical.radius * Math.cos(netCamSpherical.phi);
+            netCamera.position.z = center.z + netCamSpherical.radius * sinPhi * Math.cos(netCamSpherical.theta);
+            netCamera.lookAt(center);
+        }
+
+        function selectNetSolid(solidKey) {
+            currentNetSolid = solidKey;
+            document.querySelectorAll('.solid-btn').forEach(b => {
+                b.classList.remove('bg-sky-600', 'text-white', 'shadow-sm');
+                b.classList.add('bg-slate-100', 'dark:bg-slate-800', 'text-slate-700', 'dark:text-slate-300');
+            });
+            const btn = document.querySelector(`.solid-btn[data-solid="${solidKey}"]`);
+            if (btn) {
+                btn.classList.add('bg-sky-600', 'text-white', 'shadow-sm');
+                btn.classList.remove('bg-slate-100', 'dark:bg-slate-800', 'text-slate-700', 'dark:text-slate-300');
+            }
+
+            buildDimensionControls(solidKey);
+            rebuildNetMesh();
+            updateNetCalculations();
+        }
+
+        function buildDimensionControls(solidKey) {
+            const container = document.getElementById('dimension-sliders');
+            container.innerHTML = '';
+            const p = solidParams[solidKey];
+
+            const configs = {
+                cube: [
+                    { key: 'a', label: 'Bir Ayrıt Uzunluğu (a)', min: 2, max: 6, step: 1 }
+                ],
+                rect_prism: [
+                    { key: 'a', label: 'Taban Genişliği (a)', min: 2, max: 6, step: 1 },
+                    { key: 'b', label: 'Taban Derinliği (b)', min: 2, max: 6, step: 1 },
+                    { key: 'c', label: 'Yükseklik (h)', min: 2, max: 7, step: 1 }
+                ],
+                tri_prism: [
+                    { key: 'a', label: 'Eşkenar Taban Kenarı (a)', min: 2, max: 6, step: 1 },
+                    { key: 'h', label: 'Prizma Yüksekliği (h)', min: 2, max: 7, step: 1 }
+                ],
+                pyramid: [
+                    { key: 'a', label: 'Kare Taban Kenarı (a)', min: 2, max: 6, step: 1 },
+                    { key: 'h', label: 'Piramit Yüksekliği (h)', min: 2, max: 7, step: 1 }
+                ],
+                cylinder: [
+                    { key: 'r', label: 'Taban Yarıçapı (r)', min: 1, max: 4, step: 0.5 },
+                    { key: 'h', label: 'Silindir Yüksekliği (h)', min: 2, max: 7, step: 1 }
+                ],
+                cone: [
+                    { key: 'r', label: 'Taban Yarıçapı (r)', min: 1, max: 4, step: 0.5 },
+                    { key: 'h', label: 'Koni Yüksekliği (h)', min: 2, max: 7, step: 1 }
+                ]
+            };
+
+            configs[solidKey].forEach(cfg => {
+                const row = document.createElement('div');
+                row.innerHTML = `
+                    <div class="flex justify-between items-center mb-1">
+                        <span class="text-xs font-bold text-slate-700 dark:text-slate-300">${cfg.label}</span>
+                        <span id="dim-val-${cfg.key}" class="text-xs font-extrabold text-sky-600 dark:text-sky-400 bg-sky-100 dark:bg-sky-900/50 px-2 py-0.5 rounded-md">${p[cfg.key]} br</span>
+                    </div>
+                    <input type="range" min="${cfg.min}" max="${cfg.max}" step="${cfg.step}" value="${p[cfg.key]}"
+                        oninput="updateSolidParam('${cfg.key}', this.value)" class="w-full">
+                `;
+                container.appendChild(row);
+            });
+        }
+
+        function updateSolidParam(key, val) {
+            solidParams[currentNetSolid][key] = parseFloat(val);
+            document.getElementById('dim-val-' + key).textContent = val + ' br';
+            rebuildNetMesh();
+            updateNetCalculations();
+        }
+
+        function setUnfoldProgress(val) {
+            unfoldProgress = parseFloat(val) / 100;
+            document.getElementById('unfold-slider').value = val;
+            document.getElementById('unfold-percent').textContent = '%' + Math.round(val);
+            applyUnfoldAngles();
+        }
+
+        function animateUnfold(targetPercent) {
+            netAnimTarget = targetPercent;
+        }
+
+        /* Menteşeli 3D Yüzey Oluşturma Yardımcısı */
+        function createFaceMesh(geometry, colorHex) {
+            const mat = new THREE.MeshStandardMaterial({
+                color: colorHex,
+                side: THREE.DoubleSide,
+                roughness: 0.4,
+                metalness: 0.05,
+                transparent: true,
+                opacity: 0.92
+            });
+            const mesh = new THREE.Mesh(geometry, mat);
+            const edges = new THREE.EdgesGeometry(geometry);
+            const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x0f172a }));
+            mesh.add(line);
+            return mesh;
+        }
+
+        function rebuildNetMesh() {
+            if (!netScene) return;
+            if (netRootGroup) netScene.remove(netRootGroup);
+            netRootGroup = new THREE.Group();
+            netHinges = [];
+
+            const scale = 0.72; // Görsel ölçekleme
+
+            if (currentNetSolid === 'cube' || currentNetSolid === 'rect_prism') {
+                const a = (currentNetSolid === 'cube' ? solidParams.cube.a : solidParams.rect_prism.a) * scale;
+                const b = (currentNetSolid === 'cube' ? solidParams.cube.a : solidParams.rect_prism.b) * scale;
+                const h = (currentNetSolid === 'cube' ? solidParams.cube.a : solidParams.rect_prism.c) * scale;
+
+                // Taban Yüzü (Sabit)
+                const baseGeo = new THREE.PlaneGeometry(a, b);
+                baseGeo.rotateX(-Math.PI / 2);
+                const baseMesh = createFaceMesh(baseGeo, 0x0284c7);
+                netRootGroup.add(baseMesh);
+
+                // Ön Yüz (+Z)
+                const frontPivot = new THREE.Group();
+                frontPivot.position.set(0, 0, b / 2);
+                const frontGeo = new THREE.PlaneGeometry(a, h);
+                frontGeo.translate(0, h / 2, 0);
+                frontPivot.add(createFaceMesh(frontGeo, 0x38bdf8));
+                netRootGroup.add(frontPivot);
+                netHinges.push({ pivot: frontPivot, axis: 'x', closedAngle: 0, openAngle: Math.PI / 2 });
+
+                // Arka Yüz (-Z)
+                const backPivot = new THREE.Group();
+                backPivot.position.set(0, 0, -b / 2);
+                const backGeo = new THREE.PlaneGeometry(a, h);
+                backGeo.translate(0, h / 2, 0);
+                backPivot.add(createFaceMesh(backGeo, 0x38bdf8));
+                netRootGroup.add(backPivot);
+                netHinges.push({ pivot: backPivot, axis: 'x', closedAngle: 0, openAngle: -Math.PI / 2 });
+
+                // Üst Kapak (Arka yüzün ucuna bağlı)
+                const topPivot = new THREE.Group();
+                topPivot.position.set(0, h, 0);
+                const topGeo = new THREE.PlaneGeometry(a, b);
+                topGeo.translate(0, b / 2, 0);
+                topPivot.add(createFaceMesh(topGeo, 0x6366f1));
+                backPivot.add(topPivot);
+                netHinges.push({ pivot: topPivot, axis: 'x', closedAngle: -Math.PI / 2, openAngle: 0 });
+
+                // Sağ Yüz (+X)
+                const rightPivot = new THREE.Group();
+                rightPivot.position.set(a / 2, 0, 0);
+                const rightGeo = new THREE.PlaneGeometry(h, b);
+                rightGeo.rotateX(-Math.PI / 2);
+                rightGeo.translate(h / 2, 0, 0);
+                rightPivot.add(createFaceMesh(rightGeo, 0x0ea5e9));
+                netRootGroup.add(rightPivot);
+                netHinges.push({ pivot: rightPivot, axis: 'z', closedAngle: Math.PI / 2, openAngle: 0 });
+
+                // Sol Yüz (-X)
+                const leftPivot = new THREE.Group();
+                leftPivot.position.set(-a / 2, 0, 0);
+                const leftGeo = new THREE.PlaneGeometry(h, b);
+                leftGeo.rotateX(-Math.PI / 2);
+                leftGeo.translate(-h / 2, 0, 0);
+                leftPivot.add(createFaceMesh(leftGeo, 0x0ea5e9));
+                netRootGroup.add(leftPivot);
+                netHinges.push({ pivot: leftPivot, axis: 'z', closedAngle: -Math.PI / 2, openAngle: 0 });
+            }
+            else if (currentNetSolid === 'tri_prism') {
+                const a = solidParams.tri_prism.a * scale;
+                const h = solidParams.tri_prism.h * scale;
+                const triH = (Math.sqrt(3) / 2) * a;
+
+                // Orta Dikdörtgen Yüz (Sabit zemin)
+                const midGeo = new THREE.PlaneGeometry(a, h);
+                midGeo.rotateX(-Math.PI / 2);
+                netRootGroup.add(createFaceMesh(midGeo, 0x0284c7));
+
+                // Sağ Yan Dikdörtgen (120 derece katlanır -> 60 derece dış açı)
+                const rPivot = new THREE.Group();
+                rPivot.position.set(a / 2, 0, 0);
+                const rGeo = new THREE.PlaneGeometry(a, h);
+                rGeo.rotateX(-Math.PI / 2);
+                rGeo.translate(a / 2, 0, 0);
+                rPivot.add(createFaceMesh(rGeo, 0x38bdf8));
+                netRootGroup.add(rPivot);
+                netHinges.push({ pivot: rPivot, axis: 'z', closedAngle: (2 * Math.PI) / 3, openAngle: 0 });
+
+                // Sol Yan Dikdörtgen
+                const lPivot = new THREE.Group();
+                lPivot.position.set(-a / 2, 0, 0);
+                const lGeo = new THREE.PlaneGeometry(a, h);
+                lGeo.rotateX(-Math.PI / 2);
+                lGeo.translate(-a / 2, 0, 0);
+                lPivot.add(createFaceMesh(lGeo, 0x38bdf8));
+                netRootGroup.add(lPivot);
+                netHinges.push({ pivot: lPivot, axis: 'z', closedAngle: -(2 * Math.PI) / 3, openAngle: 0 });
+
+                // Ön Eşkenar Üçgen Taban
+                const makeTriGeo = (dirZ) => {
+                    const shape = new THREE.Shape();
+                    shape.moveTo(-a / 2, 0);
+                    shape.lineTo(a / 2, 0);
+                    shape.lineTo(0, dirZ * triH);
+                    shape.closePath();
+                    const g = new THREE.ShapeGeometry(shape);
+                    g.rotateX(Math.PI / 2);
+                    return g;
+                };
+
+                const fTriPivot = new THREE.Group();
+                fTriPivot.position.set(0, 0, h / 2);
+                fTriPivot.add(createFaceMesh(makeTriGeo(1), 0x10b981));
+                netRootGroup.add(fTriPivot);
+                netHinges.push({ pivot: fTriPivot, axis: 'x', closedAngle: -Math.PI / 2, openAngle: 0 });
+
+                const bTriPivot = new THREE.Group();
+                bTriPivot.position.set(0, 0, -h / 2);
+                bTriPivot.add(createFaceMesh(makeTriGeo(-1), 0x10b981));
+                netRootGroup.add(bTriPivot);
+                netHinges.push({ pivot: bTriPivot, axis: 'x', closedAngle: Math.PI / 2, openAngle: 0 });
+            }
+            else if (currentNetSolid === 'pyramid') {
+                const a = solidParams.pyramid.a * scale;
+                const h = solidParams.pyramid.h * scale;
+                const slantH = Math.hypot(a / 2, h); // Yan yüz yüksekliği
+                const foldAngle = Math.atan2(h, a / 2); // Taban ile yan yüz arasındaki açı
+
+                // Kare Taban
+                const baseGeo = new THREE.PlaneGeometry(a, a);
+                baseGeo.rotateX(-Math.PI / 2);
+                netRootGroup.add(createFaceMesh(baseGeo, 0x0284c7));
+
+                const makeSideTri = () => {
+                    const s = new THREE.Shape();
+                    s.moveTo(-a / 2, 0);
+                    s.lineTo(a / 2, 0);
+                    s.lineTo(0, slantH);
+                    s.closePath();
+                    const g = new THREE.ShapeGeometry(s);
+                    g.rotateX(Math.PI / 2);
+                    return g;
+                };
+
+                // 4 Yan Üçgen Yüz
+                const sides = [
+                    { pos: [0, 0, a / 2], rotY: 0 },
+                    { pos: [a / 2, 0, 0], rotY: Math.PI / 2 },
+                    { pos: [0, 0, -a / 2], rotY: Math.PI },
+                    { pos: [-a / 2, 0, 0], rotY: -Math.PI / 2 }
+                ];
+
+                sides.forEach(s => {
+                    const holder = new THREE.Group();
+                    holder.position.set(...s.pos);
+                    holder.rotation.y = s.rotY;
+
+                    const pivot = new THREE.Group();
+                    pivot.add(createFaceMesh(makeSideTri(), 0xf59e0b));
+                    holder.add(pivot);
+                    netRootGroup.add(holder);
+
+                    netHinges.push({ pivot, axis: 'x', closedAngle: -(Math.PI - foldAngle), openAngle: 0 });
+                });
+            }
+            else if (currentNetSolid === 'cylinder') {
+                const r = solidParams.cylinder.r * scale;
+                const h = solidParams.cylinder.h * scale;
+                const circ = 2 * Math.PI * r;
+                const segs = 36;
+
+                // Yanal yüzeyin dilimli açınım simülasyonu (düz dikdörtgenden silindire sarılır)
+                const segW = circ / segs;
+                const centerGroup = new THREE.Group();
+                centerGroup.position.set(0, h / 2, 0);
+                netRootGroup.add(centerGroup);
+
+                // Silindir açılımı için özel güncelleme fonksiyonu ekleyelim
+                netHinges.push({
+                    customUpdate: (t) => {
+                        while (centerGroup.children.length) centerGroup.remove(centerGroup.children[0]);
+                        // t=0 -> tam silindir (2*PI sarım), t=1 -> düz dikdörtgen (0 sarım)
+                        const totalAngle = (1 - t) * Math.PI * 2;
+                        const dTheta = totalAngle / segs;
+
+                        for (let i = 0; i < segs; i++) {
+                            const idx = i - segs / 2 + 0.5;
+                            const segGeo = new THREE.PlaneGeometry(segW * 1.02, h);
+                            const mat = new THREE.MeshStandardMaterial({
+                                color: 0x38bdf8,
+                                side: THREE.DoubleSide,
+                                roughness: 0.4
+                            });
+                            const m = new THREE.Mesh(segGeo, mat);
+
+                            if (totalAngle > 0.02) {
+                                const effR = circ / totalAngle;
+                                const ang = idx * dTheta;
+                                m.position.set(effR * Math.sin(ang), 0, effR * Math.cos(ang) - effR);
+                                m.rotation.y = ang;
+                            } else {
+                                m.position.set(idx * segW, 0, 0);
+                            }
+                            centerGroup.add(m);
+                        }
+
+                        // Üst ve Alt Daire Kapakları
+                        const capGeo = new THREE.CircleGeometry(r, 36);
+                        const topCap = createFaceMesh(capGeo, 0x0284c7);
+                        const botCap = createFaceMesh(capGeo, 0x0284c7);
+
+                        // Kapaklar t=0'da yatay kapalı, t=1'de dikey düzleme açılır
+                        const capRot = -Math.PI / 2 * (1 - t);
+                        topCap.position.set(0, h / 2 + r * Math.sin(t * Math.PI / 2), -r * Math.cos(t * Math.PI / 2));
+                        topCap.rotation.x = capRot;
+
+                        botCap.position.set(0, -h / 2 - r * Math.sin(t * Math.PI / 2), -r * Math.cos(t * Math.PI / 2));
+                        botCap.rotation.x = -capRot;
+
+                        centerGroup.add(topCap, botCap);
+                    }
+                });
+            }
+            else if (currentNetSolid === 'cone') {
+                const r = solidParams.cone.r * scale;
+                const h = solidParams.cone.h * scale;
+                const l = Math.hypot(r, h); // Ana doğru uzunluğu
+                const sectorAngle = (2 * Math.PI * r) / l; // Daire dilimi merkez açısı
+                const segs = 32;
+
+                const coneGroup = new THREE.Group();
+                coneGroup.position.set(0, h / 2, 0);
+                netRootGroup.add(coneGroup);
+
+                netHinges.push({
+                    customUpdate: (t) => {
+                        while (coneGroup.children.length) coneGroup.remove(coneGroup.children[0]);
+
+                        // Kapalı koni yarı tepe açısı alpha: sin(alpha) = r / l
+                        // Açıldığında (t=1) tepe açısı PI/2 (düzlem) olur
+                        const alphaClosed = Math.asin(Math.min(0.99, r / l));
+                        const alpha = alphaClosed + t * (Math.PI / 2 - alphaClosed);
+                        const currentR = l * Math.sin(alpha);
+                        const currentH = l * Math.cos(alpha);
+                        const wrapAngle = (l * sectorAngle) / Math.max(0.01, currentR);
+
+                        const dTheta = wrapAngle / segs;
+                        for (let i = 0; i < segs; i++) {
+                            const a1 = (i - segs / 2) * dTheta;
+                            const a2 = (i + 1 - segs / 2) * dTheta;
+
+                            const geom = new THREE.BufferGeometry();
+                            const verts = new Float32Array([
+                                0, currentH / 2, 0,
+                                currentR * Math.sin(a1), -currentH / 2, currentR * Math.cos(a1) - currentR,
+                                currentR * Math.sin(a2), -currentH / 2, currentR * Math.cos(a2) - currentR
+                            ]);
+                            geom.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+                            geom.computeVertexNormals();
+
+                            const mat = new THREE.MeshStandardMaterial({
+                                color: 0xf59e0b,
+                                side: THREE.DoubleSide,
+                                roughness: 0.4
+                            });
+                            coneGroup.add(new THREE.Mesh(geom, mat));
+                        }
+
+                        // Taban Dairesi
+                        const baseGeo = new THREE.CircleGeometry(r, 36);
+                        const baseCap = createFaceMesh(baseGeo, 0x0284c7);
+                        baseCap.position.set(0, -currentH / 2 - r * Math.sin(t * Math.PI / 2), -r * Math.cos(t * Math.PI / 2));
+                        baseCap.rotation.x = Math.PI / 2 * (1 - t);
+                        coneGroup.add(baseCap);
+                    }
+                });
+            }
+
+            netScene.add(netRootGroup);
+            applyUnfoldAngles();
+        }
+
+        function applyUnfoldAngles() {
+            const t = unfoldProgress;
+            netHinges.forEach(h => {
+                if (h.customUpdate) {
+                    h.customUpdate(t);
+                } else {
+                    const ang = h.closedAngle + t * (h.openAngle - h.closedAngle);
+                    h.pivot.rotation[h.axis] = ang;
+                }
+            });
+        }
+
+        /* Yüzey Alanı & Hacim Hesaplama ve Türkçe Formül Açıklamaları */
+        function updateNetCalculations() {
+            const p = solidParams[currentNetSolid];
+            const titleEl = document.getElementById('net-solid-title');
+            const descEl = document.getElementById('net-solid-desc');
+            const areaEl = document.getElementById('calc-area-val');
+            const volEl = document.getElementById('calc-vol-val');
+            const formEl = document.getElementById('formula-breakdown');
+            const fEl = document.getElementById('stat-faces');
+            const eEl = document.getElementById('stat-edges');
+            const vEl = document.getElementById('stat-vertices');
+
+            const fmt = (n) => Number.isInteger(n) ? n : n.toFixed(2);
+            const PI = 3.14; // Ortaokul müfredatı standardı (π ≈ 3,14 ve gerçek π bilgisi)
+
+            if (currentNetSolid === 'cube') {
+                const a = p.a;
+                const area = 6 * a * a;
+                const vol = a * a * a;
+                titleEl.textContent = 'Küp';
+                descEl.textContent = 'Tüm ayrıtları eşit, 6 eş karesel bölgeden oluşan özel dik prizma.';
+                areaEl.textContent = `${fmt(area)} br²`;
+                volEl.textContent = `${fmt(vol)} br³`;
+                fEl.textContent = '6'; eEl.textContent = '12'; vEl.textContent = '8';
+                formEl.innerHTML = `
+                    <p>• <b>Bir Yüzün Alanı:</b> a² = ${a} × ${a} = <b>${a*a} br²</b></p>
+                    <p>• <b>Toplam Yüzey Alanı:</b> 6 × a² = 6 × ${a*a} = <b>${area} br²</b></p>
+                    <p>• <b>Hacim (V):</b> a³ = ${a} × ${a} × ${a} = <b>${vol} br³</b></p>
+                `;
+            }
+            else if (currentNetSolid === 'rect_prism') {
+                const { a, b, c } = p;
+                const taban = a * b;
+                const yanal = 2 * (a + b) * c;
+                const area = 2 * (a * b + a * c + b * c);
+                const vol = a * b * c;
+                titleEl.textContent = 'Dikdörtgenler Prizması';
+                descEl.textContent = 'Karşılıklı yüzleri eş ve paralel olan 6 dikdörtgensel bölgeden oluşur.';
+                areaEl.textContent = `${fmt(area)} br²`;
+                volEl.textContent = `${fmt(vol)} br³`;
+                fEl.textContent = '6'; eEl.textContent = '12'; vEl.textContent = '8';
+                formEl.innerHTML = `
+                    <p>• <b>Taban Alanı:</b> a × b = ${a} × ${b} = <b>${taban} br²</b></p>
+                    <p>• <b>Yanal Alan:</b> Taban Çevresi × h = 2(${a}+${b}) × ${c} = <b>${yanal} br²</b></p>
+                    <p>• <b>Toplam Alan:</b> 2(a·b + a·h + b·h) = <b>${area} br²</b></p>
+                    <p>• <b>Hacim (V):</b> Taban Alanı × h = ${a} × ${b} × ${c} = <b>${vol} br³</b></p>
+                `;
+            }
+            else if (currentNetSolid === 'tri_prism') {
+                const { a, h } = p;
+                const tabanAlan = (a * a * Math.sqrt(3)) / 4;
+                const yanalAlan = 3 * a * h;
+                const area = 2 * tabanAlan + yanalAlan;
+                const vol = tabanAlan * h;
+                titleEl.textContent = 'Eşkenar Üçgen Dik Prizma';
+                descEl.textContent = '2 eşkenar üçgen taban ve 3 dikdörtgensel yan yüzden oluşur.';
+                areaEl.textContent = `${fmt(area)} br²`;
+                volEl.textContent = `${fmt(vol)} br³`;
+                fEl.textContent = '5'; eEl.textContent = '9'; vEl.textContent = '6';
+                formEl.innerHTML = `
+                    <p>• <b>Taban Alanı (Üçgen):</b> (a²√3)/4 ≈ <b>${fmt(tabanAlan)} br²</b></p>
+                    <p>• <b>Yanal Alan:</b> 3 × a × h = 3 × ${a} × ${h} = <b>${yanalAlan} br²</b></p>
+                    <p>• <b>Toplam Alan:</b> 2 × Taban + Yanal = <b>${fmt(area)} br²</b></p>
+                    <p>• <b>Hacim (V):</b> Taban Alanı × h = <b>${fmt(vol)} br³</b></p>
+                `;
+            }
+            else if (currentNetSolid === 'pyramid') {
+                const { a, h } = p;
+                const slantH = Math.hypot(a / 2, h);
+                const tabanAlan = a * a;
+                const yanalAlan = 4 * ((a * slantH) / 2);
+                const area = tabanAlan + yanalAlan;
+                const vol = (tabanAlan * h) / 3;
+                titleEl.textContent = 'Kare Dik Piramit';
+                descEl.textContent = '1 kare taban ve tepe noktasında birleşen 4 ikizkenar üçgen yan yüzden oluşur.';
+                areaEl.textContent = `${fmt(area)} br²`;
+                volEl.textContent = `${fmt(vol)} br³`;
+                fEl.textContent = '5'; eEl.textContent = '8'; vEl.textContent = '5';
+                formEl.innerHTML = `
+                    <p>• <b>Taban Alanı (Kare):</b> a² = ${a} × ${a} = <b>${tabanAlan} br²</b></p>
+                    <p>• <b>Yan Yüz Yüksekliği (h_y):</b> √((a/2)² + h²) ≈ <b>${fmt(slantH)} br</b></p>
+                    <p>• <b>Toplam Alan:</b> Taban + 4 × Üçgen = <b>${fmt(area)} br²</b></p>
+                    <p>• <b>Hacim (V):</b> (Taban Alanı × h) / 3 = <b>${fmt(vol)} br³</b></p>
+                `;
+            }
+            else if (currentNetSolid === 'cylinder') {
+                const { r, h } = p;
+                const tabanAlan = PI * r * r;
+                const yanalAlan = 2 * PI * r * h;
+                const area = 2 * tabanAlan + yanalAlan;
+                const vol = tabanAlan * h;
+                titleEl.textContent = 'Dik Dairesel Silindir';
+                descEl.textContent = '2 eş dairesel taban ve açınımı dikdörtgen olan yanal yüzeyden oluşur (π ≈ 3,14).';
+                areaEl.textContent = `${fmt(area)} br²`;
+                volEl.textContent = `${fmt(vol)} br³`;
+                fEl.textContent = '3'; eEl.textContent = '0'; vEl.textContent = '0';
+                formEl.innerHTML = `
+                    <p>• <b>Taban Alanı (Daire):</b> π·r² = 3,14 × ${r}² = <b>${fmt(tabanAlan)} br²</b></p>
+                    <p>• <b>Yanal Alan:</b> 2·π·r·h = 2 × 3,14 × ${r} × ${h} = <b>${fmt(yanalAlan)} br²</b></p>
+                    <p>• <b>Toplam Alan:</b> 2·π·r² + 2·π·r·h = <b>${fmt(area)} br²</b></p>
+                    <p>• <b>Hacim (V):</b> π·r²·h = <b>${fmt(vol)} br³</b></p>
+                `;
+            }
+            else if (currentNetSolid === 'cone') {
+                const { r, h } = p;
+                const l = Math.hypot(r, h);
+                const tabanAlan = PI * r * r;
+                const yanalAlan = PI * r * l;
+                const area = tabanAlan + yanalAlan;
+                const vol = (tabanAlan * h) / 3;
+                titleEl.textContent = 'Dik Dairesel Koni';
+                descEl.textContent = '1 dairesel taban ve açınımı daire dilimi olan yanal yüzeyden oluşur (π ≈ 3,14).';
+                areaEl.textContent = `${fmt(area)} br²`;
+                volEl.textContent = `${fmt(vol)} br³`;
+                fEl.textContent = '2'; eEl.textContent = '0'; vEl.textContent = '1 (Tepe)';
+                formEl.innerHTML = `
+                    <p>• <b>Ana Doğru (l):</b> √(r² + h²) = √(${r}² + ${h}²) ≈ <b>${fmt(l)} br</b></p>
+                    <p>• <b>Taban Alanı:</b> π·r² = <b>${fmt(tabanAlan)} br²</b> | <b>Yanal Alan (π·r·l):</b> <b>${fmt(yanalAlan)} br²</b></p>
+                    <p>• <b>Toplam Alan:</b> π·r² + π·r·l = <b>${fmt(area)} br²</b></p>
+                    <p>• <b>Hacim (V):</b> (π·r²·h) / 3 = <b>${fmt(vol)} br³</b></p>
+                `;
+            }
+        }
+
+        function resizeNetRenderer() {
+            if (!netRenderer || !netCamera) return;
+            const container = document.getElementById('net-3d-container');
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+            if (w > 0 && h > 0) {
+                netCamera.aspect = w / h;
+                netCamera.updateProjectionMatrix();
+                netRenderer.setSize(w, h);
+            }
+        }
+
+        function animateNets() {
+            requestAnimationFrame(animateNets);
+            if (activeTab === 'nets') {
+                if (netAnimTarget !== null) {
+                    const curr = unfoldProgress * 100;
+                    const diff = netAnimTarget - curr;
+                    if (Math.abs(diff) < 0.8) {
+                        setUnfoldProgress(netAnimTarget);
+                        netAnimTarget = null;
+                    } else {
+                        setUnfoldProgress(curr + diff * 0.14);
+                    }
+                }
+                if (netRenderer && netScene && netCamera) {
+                    netRenderer.render(netScene, netCamera);
+                }
+            }
+        }
+
+        function updateThreeBackgrounds() {
+            // Three.js tuvalleri şeffaf olduğu için CSS arka planı otomatik uyum sağlar
+        }
+
+        /* Pencere Boyutlandırma ve Başlangıç */
+        window.addEventListener('resize', () => {
+            if (activeTab === 'board') resizeBoardCanvas();
+            if (activeTab === 'cubes') resizeCubeRenderer();
+            if (activeTab === 'nets') resizeNetRenderer();
+        });
+
+        window.onload = function () {
+            resizeBoardCanvas();
+        };
+    </script>
+</body>
+</html>
